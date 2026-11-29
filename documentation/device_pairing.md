@@ -1,6 +1,6 @@
 # Pairing a phone with a one-time code
 
-**Status.** The server side is built (migration 017, `toms_backend/src/pairing.ts`, `toms_backend/test/pairing.test.ts`), and so is the dashboard "Phones" page (`toms_web/src/pages/Phones.tsx`, section 6). The app's "Scan to enrol" screen is **not built**: section 7 is the contract it has to meet, and until it exists a code issued on the dashboard cannot be used from a phone (the page says so). Nothing here has run on a phone.
+**Status.** The server side is built (migration 017, `toms_backend/src/pairing.ts`, `toms_backend/test/pairing.test.ts`), and so is the dashboard "Phones" page (`toms_web/src/pages/Phones.tsx`, section 6). The app's "Enrol this phone" screen (`toms_android/.../enrol/`) is built to the contract in section 7, and the dashboard flag `APP_ENROL_SCREEN_READY` is `true`. Nothing here has run on a phone: the camera, the permission prompt, the work profile and a real dashboard QR are on the unticked list in `work_profile_setup.md`, section 4.
 
 ## 1. Why
 
@@ -93,9 +93,9 @@ The rules below are what the page does, and each is covered by a test in `toms_w
 - **Not available until the app step exists:** the page carries a note saying the conductor app has no enrolment screen yet and naming the command that works today (`setup-pilot.mjs … enrol-device`), and the code panel says "The app cannot use this code yet". Both come from one flag, `APP_ENROL_SCREEN_READY` in `toms_web/src/lib/pairing.ts`, which is `false`. **The app PR sets it to `true`**, which removes the note and changes the panel to "choose Scan to enrol… or type the code"; a test covers both readings.
 - Not on the page: a way to see a phone's token (there is none), a way to un-revoke (there is none, by design), and any change to how the server issues or checks codes.
 
-## 7. For the app step
+## 7. The app step (built)
 
-The rules below are the ones asked for; none of them is built yet.
+The rules below are the ones asked for, and the app meets them in code and unit tests (`toms_android/app/src/test/java/ph/toms/conductor/enrol/`). The entry is on the login screen (shown while the phone has no token, because a release phone cannot reach More before it can sign in, and it cannot sign in without a server address and a token) and on More > Server Sync. Both open the same screen. Not tested on a phone.
 
 1. **Scanner library:** `com.journeyapps:zxing-android-embedded:4.3.0`, which decodes with ZXing core 3.4.1; both are Apache License 2.0. It does not use Google Play services or ML Kit, and the app has none (see the pull request for how this was checked).
 2. **Parse strictly.** Accept only `toms-enrol://v1` with exactly one `server` and one `code`. The server must be an absolute URL with a host and no credentials in it.
@@ -104,11 +104,12 @@ The rules below are the ones asked for; none of them is built yet.
 5. **Send only** `{code, device_id}` to `<server>/api/devices/pair`, where the Device ID is the phone's own. The app has not changed OkHttp's default of following redirects, so the pairing call should not follow them: the code and Device ID should only ever go to the host the person confirmed.
 6. **Store the result** with the existing `setServerUrl` and `setDeviceToken`. Never log the code, the QR text or the token. The app's HTTP log level is `BASIC`: request and response lines only, with the URL, but no headers or bodies. That is why the code travels in the request body and never in the URL (the web servers' access logs record the URL too). The log level must not be raised for this call.
 7. **Typed code, always.** Offer it next to the scanner, not only after the camera fails. It must work without the camera permission and without the scanner screen, and it uses the server address already set on More (or asks for one, under the same HTTPS and confirmation rules).
-8. **The camera is optional.** The library's manifest declares `android.hardware.camera.any` without `required="false"`, and the default is required. Android's own documentation says the system does not check declared features when an app is installed, but an app store or a device-management console that does would treat the app as camera-only. Declare the feature optional in the app's manifest, then read the merged result (`aapt2 dump badging` on the built APK, as the Android documentation describes) rather than assuming the merge went the right way.
+8. **The camera is optional.** An earlier version of this point said the library's manifest declares `android.hardware.camera.any` without `required="false"`. **That was wrong.** In the 4.3.0 AAR manifest the `camera.any` line is commented out; the active `uses-feature` lines (camera, camera.front, camera.autofocus, camera.flash, screen.landscape, wifi) are all `required="false"`. The app adds no camera feature of its own. The merged manifests were checked with `aapt2 dump badging` (see the pull request for what it reports). The library's scanner activity is declared landscape-only; the app overrides that with `tools:replace` to follow the phone's rotation.
 9. **Say plainly** what each answer means: 403 (check the code or ask for a new one), 409, 429 (wait), and no connection.
 
 ## 8. Not tested
 
+- The camera preview and the QR read, the permission prompt inside the work profile, and that a QR drawn by the real dashboard decodes in the app (only a payload built the same way in a test). A lost 201 (the phone never gets its token; see `v2_later.md`). Any server behind Caddy and nginx, and the release build on a device.
 - Nothing on a phone. The two phone checks (the camera permission inside the work profile, and the typed-code fallback) are on the unticked list in `work_profile_setup.md`, section 4.
 - The live server. The route is new and public (reachable from the internet through Caddy and nginx like the rest of `/api`).
 - Many addresses guessing at once: the per-address counter is exercised from one address only.
