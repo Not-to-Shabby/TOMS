@@ -67,6 +67,7 @@ fun ConductorApp(
     state: ConductorState,
     sync: SyncState,
     onSignOut: () -> Unit = {},
+    onEnrol: () -> Unit = {},
 ) {
     val activity = LocalContext.current as Activity
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -272,6 +273,7 @@ fun ConductorApp(
                     onShiftSummary = vm::openSummary,
                     onShiftHistory = historyVm::open,
                     onSignOut = onSignOut,
+                    onEnrol = onEnrol,
                 )
             }
         }

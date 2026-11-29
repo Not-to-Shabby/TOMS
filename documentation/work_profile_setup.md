@@ -99,8 +99,12 @@ Notes: the account rule, the encryption rule and the offline rule of the intent 
 - [ ] GPS fixes and the Return Machine link keep running with the screen off for a full shift.
 - [ ] The battery-optimization prompt opens, or the app carries on without it and the researcher can set it from Settings.
 - [ ] The upload worker sends events from inside the profile.
-- [ ] Pairing, camera: tapping "Scan to enrol" inside the work profile shows the camera permission prompt, and after it is allowed the preview opens and a pairing QR is read. Also note what happens when it is denied. (Needs the app step of `device_pairing.md`; not built yet.)
-- [ ] Pairing, typed code: with the camera permission denied, or the camera not usable inside the profile, a code typed by hand (any case, dashes or none) still enrols the phone. (Same.)
+- [ ] Pairing, camera: tapping "Scan to enrol" on the login screen inside the work profile shows the camera permission prompt, and after it is allowed the preview opens and a QR drawn by the dashboard's Phones page is read; note what happens when it is denied, and when "don't ask again" was chosen earlier.
+- [ ] Pairing, typed code: with the camera permission denied, or with the camera unusable inside the profile, a code typed by hand (any case, dashes or none) still enrols the phone.
+- [ ] Pairing, confirmation: a QR for a server other than the stored one shows that server's full host and the switch warning, and Cancel leaves the phone's server, token and Device ID unchanged.
+- [ ] Pairing, release: a release build refuses an http:// server in a QR and in the typed field.
+- [ ] Pairing, end to end: on a fresh release phone with no server address, the whole path works from the login screen: scan, confirm, enrolled, sign in, fares and cards download. The dashboard's Phones page then shows the phone as the one that used the code, and it can be revoked there.
+- [ ] Pairing, camera feature: the release APK reports the camera as an optional feature (`aapt2 dump badging`), and installs on a phone without a camera.
 - [ ] Turning the work profile off (quiet mode) and on again leaves the shift intact.
 - [ ] Rebooting the phone starts the work profile and TOMS resumes on the open shift.
 - [ ] Removing the work profile removes TOMS and its data (confirms the warning in section 1.3), and whether the user can do it from Settings with TOMS as the profile owner.

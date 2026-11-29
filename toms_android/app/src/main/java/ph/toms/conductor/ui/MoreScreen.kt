@@ -58,6 +58,7 @@ fun MoreScreen(
     onReaderRetry: () -> Unit = {},
     onForgetOldPairing: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onEnrol: () -> Unit = {},
 ) {
     var editUrl by remember { mutableStateOf<String?>(null) }
     var editToken by remember { mutableStateOf<String?>(null) }
@@ -187,6 +188,8 @@ fun MoreScreen(
             }
             QuietButton("Set Token", { editToken = "" })
         }
+        // A one-time code from the dashboard's Phones page. A phone whose ID was revoked cannot be enrolled again with the same ID.
+        QuietButton("Enrol this phone", onEnrol)
         sync.tokenWarning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = TomsColors.Bad) }
 
         BigButton(

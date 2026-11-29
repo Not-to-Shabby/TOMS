@@ -27,11 +27,11 @@ export interface PairingCodeRow {
 }
 
 /**
- * Whether the conductor app has its enrolment screen. It does not yet: the app step of the pairing work (see
- * documentation/device_pairing.md) is not built, so a code issued here cannot be used from a phone and the page
- * says so. The app PR flips this to true and the note goes away.
+ * Whether the conductor app has its enrolment screen. It does: the app step of the pairing work (see
+ * documentation/device_pairing.md) is built, so the page tells the administrator to scan the QR or type the code.
+ * Set to false to bring back the "the app cannot use this code yet" note.
  */
-export const APP_ENROL_SCREEN_READY = false;
+export const APP_ENROL_SCREEN_READY = true;
 
 /** How often the list is read while a code is on screen, to notice that a phone used it. */
 export const POLL_MILLIS = 3000;

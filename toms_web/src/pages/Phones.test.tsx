@@ -113,11 +113,11 @@ describe('endedFrom', () => {
   });
 });
 
-describe('Phones: the app has no enrolment screen yet', () => {
+describe('Phones: the not-ready wording (the flag set to false)', () => {
   it('says so on the page, names the command that works today, and does not tell the admin to use a screen that does not exist', async () => {
     server();
     vi.spyOn(api, 'post').mockResolvedValue(issuedResponse());
-    render(<Phones />);
+    render(<Phones appEnrolReady={false} />);
     const note = await screen.findByRole('note');
     expect(note.textContent).toMatch(/does not have its enrolment screen yet/);
     expect(note.textContent).toContain('setup-pilot.mjs');
@@ -129,8 +129,19 @@ describe('Phones: the app has no enrolment screen yet', () => {
     expect(panel.textContent).not.toMatch(/choose Scan to enrol/);
   });
 
-  it('is shipped as not ready: the flag in lib/pairing.ts is false until the app PR sets it', () => {
-    expect(APP_ENROL_SCREEN_READY).toBe(false);
+  it('is shipped as ready: the flag in lib/pairing.ts is true now that the app has its enrol screen', () => {
+    expect(APP_ENROL_SCREEN_READY).toBe(true);
+  });
+
+  it('by default shows no not-ready note, and the panel says to choose Scan to enrol or type the code', async () => {
+    server();
+    vi.spyOn(api, 'post').mockResolvedValue(issuedResponse());
+    render(<Phones />);
+    await pickVehicleAndIssue();
+    const panel = await screen.findByRole('region', { name: 'New pairing code' });
+    expect(within(panel).getByText(/choose Scan to enrol and scan this code, or type the code by hand/)).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(panel.textContent).not.toMatch(/cannot use this code yet/);
   });
 
   it('tells the admin to scan or type the code, and shows no note, once the app has its screen', async () => {
