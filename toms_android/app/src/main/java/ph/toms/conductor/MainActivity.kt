@@ -7,6 +7,9 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import ph.toms.conductor.reader.CardReaderManager
@@ -48,6 +51,12 @@ class MainActivity : ComponentActivity() {
                 val s by session.state.collectAsState()
                 val c by conductor.state.collectAsState()
                 val sy by sync.state.collectAsState()
+                // Enrolling opens over everything else, from the login screen and from More. Plain remember: nothing here is secret.
+                var enrolOpen by remember { mutableStateOf(false) }
+                if (enrolOpen) {
+                    ph.toms.conductor.enrol.EnrolScreen(onClose = { enrolOpen = false })
+                    return@TomsTheme
+                }
                 val assignment = s.assignment
 
                 // Choosing a vehicle and route opens the shift (or resumes the same person's open one).
@@ -64,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when {
-                    s.conductor == null -> LoginScreen(s.loginError, s.busy, session::login)
+                    s.conductor == null -> LoginScreen(s.loginError, s.busy, session::login, enrolled = sy.isEnrolled, onEnrol = { enrolOpen = true })
                     assignment == null -> {
                         AssignmentScreen(s.vehicles, s.routes, session::assign)
                         // The final figures of the shift that just ended stay visible on the vehicle screen.
@@ -100,6 +109,7 @@ class MainActivity : ComponentActivity() {
                             state = c,
                             sync = sy,
                             onSignOut = session::signOut,
+                            onEnrol = { enrolOpen = true },
                         )
                     }
                 }

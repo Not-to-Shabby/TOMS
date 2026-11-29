@@ -103,6 +103,8 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // QR scanner for the enrol screen. Apache-2.0, decodes with ZXing core 3.4.1; no Google Play services or ML Kit.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 

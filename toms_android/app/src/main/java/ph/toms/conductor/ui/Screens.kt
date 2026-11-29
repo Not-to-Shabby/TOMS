@@ -39,7 +39,7 @@ import ph.toms.conductor.nfc.NfcAvailability
 import ph.toms.conductor.nfc.NfcReader
 
 @Composable
-fun LoginScreen(error: String?, busy: Boolean, onLogin: (String, String) -> Unit) {
+fun LoginScreen(error: String?, busy: Boolean, onLogin: (String, String) -> Unit, enrolled: Boolean = true, onEnrol: () -> Unit = {}) {
     var user by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     Column(
@@ -55,6 +55,11 @@ fun LoginScreen(error: String?, busy: Boolean, onLogin: (String, String) -> Unit
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
         Button({ onLogin(user, pass) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Signing in..." else "Sign in")
+        }
+        // A phone with no token cannot sign in: the way to get one is on this screen, not behind the tabs it cannot reach yet.
+        if (!enrolled) {
+            Text("This phone is not enrolled yet.", style = MaterialTheme.typography.bodyMedium)
+            Button(onEnrol, modifier = Modifier.fillMaxWidth()) { Text("Enrol this phone") }
         }
     }
 }

@@ -56,6 +56,12 @@
         </activity>
         <!-- Keeps the process foreground while a shift is open (GPS + Return Machine BLE link with the
              screen off). Started only from the foreground UI at shift start; stopped at End Shift. -->
+        <!-- The enrol screen's QR scanner. The library locks it to landscape; this app is not landscape-only, so it follows the
+             phone's rotation instead. The camera stays optional: the library declares every camera feature required="false". -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullUser"
+            tools:replace="android:screenOrientation" />
         <service
             android:name=".service.ShiftForegroundService"
             android:exported="false"

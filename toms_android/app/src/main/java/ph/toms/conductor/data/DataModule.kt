@@ -102,6 +102,9 @@ abstract class DataModule {
     abstract fun rmKeyService(impl: RetrofitEventUploader): RmKeyService
 
     @Binds
+    abstract fun pairService(impl: ph.toms.conductor.enrol.HttpPairService): ph.toms.conductor.enrol.PairService
+
+    @Binds
     abstract fun uplinkManager(impl: AndroidUplinkManager): UplinkManager
 
     @Binds
