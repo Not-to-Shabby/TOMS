@@ -578,7 +578,9 @@ export default function CardRegistry() {
           groupedSections.map((section) => {
             const activeCount = section.items.filter((i) => i.status === 'active').length;
             return (
-              <div key={section.vehicleId ?? 'unassigned'} className="glass-panel" style={{ padding: '0', overflow: 'hidden' }}>
+              // flexShrink 0: in the scrolling column a section must keep its full height and let the column scroll;
+              // with overflow hidden it would otherwise be squashed, hiding its header under the next section.
+              <div key={section.vehicleId ?? 'unassigned'} className="glass-panel" style={{ padding: '0', overflow: 'hidden', flexShrink: 0 }}>
                 {/* Vehicle Group Header */}
                 <div style={{
                   padding: '16px 24px',
