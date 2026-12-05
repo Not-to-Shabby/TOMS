@@ -53,7 +53,7 @@ export default function CardRowMenu({ serial, status, hasChip, onAction }: Props
       {open && (
         <div
           role="menu"
-          style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, minWidth: 190, background: '#0d1320', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', padding: 4, textAlign: 'left' }}
+          style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, minWidth: 190, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', padding: 4, textAlign: 'left' }}
         >
           {items.map((it) => (
             <button

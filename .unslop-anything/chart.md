@@ -17,11 +17,13 @@
 ## Visits
 
 - 2026-12-05 Fleet Dashboard, tokens, sidebar, dialog.
+- 2026-12-06 Icons and leftover cyan: Fleet Manager and Card Registry emoji replaced with lucide icons (MapPin, User, Info); Card Registry filters and Route Builder Confirm/toggles fixed (white text or knob on the near-white accent was unreadable); Route Builder path tabs are neutral with a colour swatch, because path colours are data and match the map lines; the cyan tints left in Card Registry, Audit, Analytics, Conductors and the card row menu are now neutral.
 - 2026-12-06 Sign-in screen: a plain form with no card, labels above the fields, 16px inputs, a full-width primary button, the error in words under the fields, and focus back on the password after a refusal. The disabled button is now gray instead of half-faded white.
 
 ## Open
 
 - `Login.tsx` fails `react-refresh/only-export-components`: `loginErrorMessage` is exported beside the component. This was already the case before the restyle.
 
-- Pages other than the Fleet Dashboard still have their own layouts and some cyan `rgba(0,210,255,…)` literals: AuditLogs, AnalyticsHome, CardRegistry, ConductorsList, RouteBuilder (path colour `#00d2ff`), CardRowMenu (`#0d1320`). Each needs its own visit.
+- Pages other than the Fleet Dashboard and sign-in still have their own layouts (big headers, cards around every section). Each needs its own visit.
+- New routes still get the cyan `#00d4ff` as their Primary path colour (RouteBuilder). That colour is saved data and shows on the map, so it was left alone.
 - The map basemap (CARTO dark-matter) is a third-party style. It is near-monochrome but not tokenised.

@@ -115,7 +115,7 @@ export default function AuditLogs() {
       case 'card_state_changed':
         return { background: 'rgba(16, 185, 129, 0.15)', color: 'var(--success)', border: '1px solid var(--success)' };
       case 'trip_created':
-        return { background: 'rgba(0, 210, 255, 0.15)', color: 'var(--accent)', border: '1px solid var(--accent)' };
+        return { background: 'var(--accent-glow)', color: 'var(--text-primary)', border: '1px solid var(--border-strong)' };
       case 'alarm':
         return { background: 'rgba(239, 68, 68, 0.15)', color: 'var(--danger)', border: '1px solid var(--danger)' };
       default:

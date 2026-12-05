@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Bus, Search, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, Bus, Search, RefreshCw, MapPin, User } from 'lucide-react';
 import { api } from '../lib/api';
 import LoadError from '../components/LoadError';
 import { loadErrorMessage } from '../lib/loadError';
@@ -203,7 +203,7 @@ export default function FleetManager() {
                 >
                   <td style={{ padding: '16px 24px', fontWeight: 700, fontSize: '15px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Bus size={18} color="var(--accent)" />
+                      <Bus size={16} aria-hidden="true" style={{ color: 'var(--text-secondary)' }} />
                       {vehicle.id}
                     </div>
                   </td>
@@ -214,11 +214,13 @@ export default function FleetManager() {
                     {vehicle.max_capacity} Seats
                   </td>
                   <td style={{ padding: '16px 24px' }}>
-                    <div style={{ fontSize: '13px', color: vehicle.assigned_route_name ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
-                      📍 {vehicle.assigned_route_name || 'Unassigned Route'}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: vehicle.assigned_route_name ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                      <MapPin size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                      {vehicle.assigned_route_name || 'Unassigned Route'}
                     </div>
-                    <div style={{ fontSize: '13px', color: vehicle.assigned_conductor_name ? 'var(--text-primary)' : 'var(--text-secondary)', marginTop: '4px' }}>
-                      👤 {vehicle.assigned_conductor_name || 'Unassigned Conductor'}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: vehicle.assigned_conductor_name ? 'var(--text-primary)' : 'var(--text-secondary)', marginTop: '4px' }}>
+                      <User size={14} aria-hidden="true" style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+                      {vehicle.assigned_conductor_name || 'Unassigned Conductor'}
                     </div>
                   </td>
                   <td style={{ padding: '16px 24px' }}>
