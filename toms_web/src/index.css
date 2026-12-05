@@ -177,7 +177,7 @@ body {
 .fleet-row {
   width: 100%;
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) 64px 96px 210px 120px;
+  grid-template-columns: 136px minmax(0, 1fr) 64px 96px 210px 120px;
   column-gap: 16px;
   row-gap: 2px;
   align-items: baseline;
@@ -189,6 +189,13 @@ body {
   cursor: pointer;
   font: inherit;
   transition: background-color 0.15s ease;
+}
+
+/* One fixed ID column so the rows line up; a long name is cut with an ellipsis and shown in full on hover. */
+.fleet-row .id {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fleet-row .end {
@@ -212,7 +219,7 @@ body {
 @container (max-width: 880px) {
   /* Status and data age drop under the route; the figures stay in their columns. */
   .fleet-row {
-    grid-template-columns: 88px minmax(0, 1fr) 64px 96px;
+    grid-template-columns: 136px minmax(0, 1fr) 64px 96px;
   }
 
   .fleet-row .age {

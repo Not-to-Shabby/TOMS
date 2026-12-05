@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { api, API_BASE, tokenStore } from '../lib/api';
 import { feedMessage, fixAge, lastUsedText, type FeedEvent } from '../lib/format';
+import { FEED_EVENT_TYPES, feedTime } from '../lib/fleet';
 import { attention, LINK_TEXT, pesoAmount, sortForBoard, statusText, totals, type FleetStatus, type LinkState } from '../lib/fleet';
 import LoadError from '../components/LoadError';
 import Modal from '../components/Modal';
@@ -9,10 +10,16 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 interface TickerEvent {
-  id: number;
+  id: string;
   message: string;
-  timestamp: string;
+  /** When it happened (or, for a live row with no time, when it arrived). */
+  at: string;
 }
+
+/** A line of the feed, as /audit/logs and the `new_event` socket event both describe it. */
+type FeedRow = FeedEvent & { timestamp?: string | null; effective_at?: string | null; declared_destination_stop_id?: string | null };
+
+const FEED_HISTORY = 20;
 
 const LINK_COLOR: Record<LinkState, string> = {
   connecting: 'var(--text-secondary)',
@@ -50,6 +57,8 @@ export default function DashboardHome() {
   const [link, setLink] = useState<LinkState>('connecting');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ticker, setTicker] = useState<TickerEvent[]>([]);
+  // null while the history read is in flight; true once it has answered, false if it failed.
+  const [historyLoaded, setHistoryLoaded] = useState<boolean | null>(null);
   // Ages ("2 min ago") are worked out at render, so render again now and then even when no data arrives.
   const [now, setNow] = useState(() => Date.now());
 
@@ -150,6 +159,23 @@ export default function DashboardHome() {
     // 1. Fetch initial snapshot
     loadFleet();
 
+    // The last few boardings, payments and returns from the audit log, so the feed opens with what
+    // already happened today instead of empty. Live rows are added on top as they arrive.
+    api
+      .get('/audit/logs', { params: { page: 1, limit: FEED_HISTORY * 3 } })
+      .then((res) => {
+        const rows: FeedRow[] = (res.data.logs || []).filter((r: FeedRow) => FEED_EVENT_TYPES.includes(r.event_type));
+        const history = rows.slice(0, FEED_HISTORY).map((r, i) => ({
+          id: `h${i}`,
+          at: r.timestamp ?? r.effective_at ?? '',
+          message: feedMessage({ ...r, destination_stop_id: r.destination_stop_id ?? r.declared_destination_stop_id ?? null }),
+        }));
+        // Live rows that arrived while this was loading stay on top.
+        setTicker((live) => [...live, ...history].slice(0, 50));
+        setHistoryLoaded(true);
+      })
+      .catch(() => setHistoryLoaded(false));
+
     // 2. Listen for real-time updates, and say honestly whether they are arriving.
     const socket = io(API_BASE || undefined, { auth: { token: tokenStore.get() } });
 
@@ -172,9 +198,9 @@ export default function DashboardHome() {
       loadFleet();
     });
 
-    socket.on('new_event', (event: FeedEvent) => {
+    socket.on('new_event', (event: FeedRow) => {
       tickerSeq.current += 1;
-      const item = { id: tickerSeq.current, message: feedMessage(event), timestamp: new Date().toLocaleTimeString() };
+      const item = { id: `l${tickerSeq.current}`, message: feedMessage(event), at: event.effective_at ?? new Date().toISOString() };
       setTicker((prev) => [item, ...prev].slice(0, 50));
     });
 
@@ -220,68 +246,60 @@ export default function DashboardHome() {
         ))}
       </dl>
 
+      {/* Two columns that always fill the page, whatever the fleet size: what is happening (vehicles, then the
+          feed) on the left, where (the map) on the right. On a narrow screen they stack. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, flex: 1, minHeight: 0 }}>
-        <section aria-labelledby="vehicles-heading" className="glass-panel fleet-list" style={{ flex: '3 1 480px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <h3 id="vehicles-heading" style={{ fontSize: 14, fontWeight: 600, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-            Vehicles
-          </h3>
-          {vehicles.length > 0 && (
-            <ul style={{ listStyle: 'none' }}>
-              {vehicles.map((bus) => {
-                const status = statusText(bus, now);
-                const a = attention(bus, now);
-                const statusColor = a === 'full' ? 'var(--danger)' : a === 'stale' ? 'var(--warning)' : 'var(--text-secondary)';
-                const parked = bus.status !== 'Active';
-                const gps = fixAge(bus.gps_fix_at, now);
-                return (
-                  <li key={bus.vehicle_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(bus.vehicle_id)}
-                      aria-label={`${bus.vehicle_id}. Show details`}
-                      className={`fleet-row${parked ? ' parked' : ''}`}
-                    >
-                      <span className="mono" style={{ fontWeight: 600 }}>{bus.vehicle_id}</span>
-                      <span className="route" style={{ minWidth: 0 }}>
-                        {bus.current_route || bus.assigned_route_name || 'No route'}
-                        <span style={{ color: 'var(--text-secondary)' }}>
-                          {' · '}
-                          {bus.current_conductor_name || bus.assigned_conductor_name || 'No conductor'}
+        <div style={{ flex: '3 1 480px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section aria-labelledby="vehicles-heading" className="glass-panel fleet-list" style={{ flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+            <h3 id="vehicles-heading" style={{ fontSize: 14, fontWeight: 600, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+              Vehicles
+            </h3>
+            {vehicles.length > 0 && (
+              <ul style={{ listStyle: 'none' }}>
+                {vehicles.map((bus) => {
+                  const status = statusText(bus, now);
+                  const a = attention(bus, now);
+                  const statusColor = a === 'full' ? 'var(--danger)' : a === 'stale' ? 'var(--warning)' : 'var(--text-secondary)';
+                  const parked = bus.status !== 'Active';
+                  const gps = fixAge(bus.gps_fix_at, now);
+                  return (
+                    <li key={bus.vehicle_id} style={{ borderBottom: '1px solid var(--border)' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(bus.vehicle_id)}
+                        aria-label={`${bus.vehicle_id}. Show details`}
+                        className={`fleet-row${parked ? ' parked' : ''}`}
+                      >
+                        <span className="mono id" style={{ fontWeight: 600 }} title={bus.vehicle_id}>{bus.vehicle_id}</span>
+                        <span className="route" style={{ minWidth: 0 }}>
+                          {bus.current_route || bus.assigned_route_name || 'No route'}
+                          <span style={{ color: 'var(--text-secondary)' }}>
+                            {' · '}
+                            {bus.current_conductor_name || bus.assigned_conductor_name || 'No conductor'}
+                          </span>
                         </span>
-                      </span>
-                      <span className="num end">
-                        {bus.occupancy_now} / {bus.max_capacity}
-                      </span>
-                      <span className="num end">{pesoAmount(bus.daily_revenue || 0)}</span>
-                      <span className="num quiet age">
-                        synced {lastUsedText(bus.last_updated, now).toLowerCase()}
-                        {gps ? ` · GPS ${gps}` : ''}
-                      </span>
-                      <span className="state" style={{ fontSize: 13, color: statusColor }}>{status}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {loaded && vehicles.length === 0 && (
-            <p style={{ padding: '24px 16px', color: 'var(--text-secondary)' }}>
-              No vehicles yet. Add one in Fleet Manager; it appears here once its conductor's phone syncs.
-            </p>
-          )}
-          {!loaded && !loadError && <p style={{ padding: '24px 16px', color: 'var(--text-secondary)' }}>Loading…</p>}
-        </section>
-
-        <div style={{ flex: '2 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section aria-label="Map of running vehicles" className="glass-panel" style={{ height: 300, overflow: 'hidden', position: 'relative', padding: 0 }}>
-            <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
-            {!anyPosition && (
-              <div style={{ position: 'absolute', inset: 'auto 0 12px 0', textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', pointerEvents: 'none' }}>
-                No vehicle has sent a position yet
-              </div>
+                        <span className="num end">
+                          {bus.occupancy_now} / {bus.max_capacity}
+                        </span>
+                        <span className="num end">{pesoAmount(bus.daily_revenue || 0)}</span>
+                        <span className="num quiet age">
+                          synced {lastUsedText(bus.last_updated, now).toLowerCase()}
+                          {gps ? ` · GPS ${gps}` : ''}
+                        </span>
+                        <span className="state" style={{ fontSize: 13, color: statusColor }}>{status}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
+            {loaded && vehicles.length === 0 && (
+              <p style={{ padding: '24px 16px', color: 'var(--text-secondary)' }}>
+                No vehicles yet. Add one in Fleet Manager; it appears here once its conductor's phone syncs.
+              </p>
+            )}
+            {!loaded && !loadError && <p style={{ padding: '24px 16px', color: 'var(--text-secondary)' }}>Loading…</p>}
           </section>
-
           <section aria-labelledby="feed-heading" className="glass-panel" style={{ flex: 1, minHeight: 200, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <h3 id="feed-heading" style={{ fontSize: 14, fontWeight: 600, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
               Live feed
@@ -289,13 +307,17 @@ export default function DashboardHome() {
             <div style={{ flex: 1, overflowY: 'auto' }}>
               {ticker.length === 0 ? (
                 <p style={{ padding: '16px', color: 'var(--text-secondary)', fontSize: 13 }}>
-                  Nothing since this page opened. Boardings, payments and returns appear here as phones upload them.
+                  {historyLoaded === null
+                    ? 'Loading recent activity…'
+                    : historyLoaded
+                      ? 'No boardings, payments or returns recorded yet. They appear here as phones upload them.'
+                      : 'Could not load recent activity. New boardings, payments and returns still appear here as phones upload them.'}
                 </p>
               ) : (
                 <ol style={{ listStyle: 'none' }} aria-live="polite">
                   {ticker.map((item) => (
                     <li key={item.id} style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 12 }}>
-                      <span className="num" style={{ fontSize: 12, color: 'var(--text-secondary)', flex: '0 0 auto' }}>{item.timestamp}</span>
+                      <span className="num" style={{ fontSize: 12, color: 'var(--text-secondary)', flex: '0 0 76px' }}>{feedTime(item.at, now)}</span>
                       <span style={{ fontSize: 13 }}>{item.message}</span>
                     </li>
                   ))}
@@ -304,6 +326,15 @@ export default function DashboardHome() {
             </div>
           </section>
         </div>
+
+        <section aria-label="Map of running vehicles" className="glass-panel" style={{ flex: '2 1 320px', minWidth: 0, minHeight: 320, overflow: 'hidden', position: 'relative', padding: 0 }}>
+          <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
+          {!anyPosition && (
+            <div style={{ position: 'absolute', inset: 'auto 0 12px 0', textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', pointerEvents: 'none' }}>
+              No vehicle has sent a position yet
+            </div>
+          )}
+        </section>
       </div>
 
       {selectedBus && (

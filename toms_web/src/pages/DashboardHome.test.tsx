@@ -59,9 +59,17 @@ function bus(over: Partial<FleetStatus> = {}): FleetStatus {
   };
 }
 
-function serve(rows: FleetStatus[]) {
-  return vi.spyOn(api, 'get').mockResolvedValue({ data: rows });
+/** The two reads the page makes: the fleet, and recent audit rows for the feed. `state.fleet` can be changed between reads. */
+function serve(rows: FleetStatus[], logs: unknown[] | Error = []) {
+  const state = { fleet: rows };
+  const get = vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    if (url === '/audit/logs') return logs instanceof Error ? Promise.reject(logs) : Promise.resolve({ data: { logs } });
+    return Promise.resolve({ data: state.fleet });
+  });
+  return { get, state };
 }
+
+const fleetCalls = (get: { mock: { calls: unknown[][] } }) => get.mock.calls.filter((c) => c[0] === '/fleet/status').length;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -95,7 +103,15 @@ describe('DashboardHome', () => {
   });
 
   it('shows a failed load as an error with Try again, not as an empty fleet', async () => {
-    const get = vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('500')).mockResolvedValue({ data: [bus()] });
+    let fail = true;
+    const get = vi.spyOn(api, 'get').mockImplementation((url: string) => {
+      if (url === '/audit/logs') return Promise.resolve({ data: { logs: [] } });
+      if (fail) {
+        fail = false;
+        return Promise.reject(new Error('500'));
+      }
+      return Promise.resolve({ data: [bus()] });
+    });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(<DashboardHome />);
 
@@ -107,7 +123,7 @@ describe('DashboardHome', () => {
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(fleetCalls(get)).toBe(2);
     expect(screen.getByRole('button', { name: /BUS-1/ })).toBeInTheDocument();
   });
 
@@ -175,7 +191,7 @@ describe('DashboardHome', () => {
     serve([]);
     render(<DashboardHome />);
     const feed = screen.getByRole('region', { name: 'Live feed' });
-    expect(feed).toHaveTextContent('Nothing since this page opened');
+    expect(await within(feed).findByText(/No boardings, payments or returns recorded yet/)).toBeInTheDocument();
 
     const base = { vehicle_id: 'BUS-1', card_state: null, passenger_count: 1, fare_centavos: null, destination_stop_id: null };
     act(() => fake.emit('new_event', { ...base, event_type: 'trip_created' }));
@@ -187,11 +203,41 @@ describe('DashboardHome', () => {
   });
 
   it('re-reads the fleet when dispatch changes', async () => {
-    const get = serve([bus()]);
+    const { state } = serve([bus()]);
     render(<DashboardHome />);
     await screen.findByRole('button', { name: /BUS-1/ });
-    get.mockResolvedValue({ data: [bus({ assigned_conductor_name: 'Ben' })] });
+    state.fleet = [bus({ assigned_conductor_name: 'Ben' })];
     act(() => fake.emit('dispatch_updated'));
     await waitFor(() => expect(screen.getByRole('button', { name: /BUS-1/ })).toHaveTextContent('Ben'));
+  });
+
+  it('opens the feed with recent boardings, payments and returns, newest first, skipping other events', async () => {
+    const at = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+    const row = { vehicle_id: 'BUS-1', card_state: null, passenger_count: 2, fare_centavos: null, declared_destination_stop_id: null };
+    const get = serve([bus()], [
+      { ...row, event_type: 'card_state_changed', card_state: 'ASSIGNED_PAID', fare_centavos: 5400, timestamp: at(2) },
+      { ...row, event_type: 'device_status', timestamp: at(3) },
+      { ...row, event_type: 'trip_created', declared_destination_stop_id: 'Tubod', timestamp: at(5) },
+    ]).get;
+    render(<DashboardHome />);
+    const feed = screen.getByRole('region', { name: 'Live feed' });
+    await waitFor(() => expect(within(feed).getAllByRole('listitem')).toHaveLength(2));
+    const items = within(feed).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('BUS-1: paid ₱54.00 for 2 passengers');
+    expect(items[1]).toHaveTextContent('BUS-1: 2 passengers boarded for Tubod');
+    expect(get).toHaveBeenCalledWith('/audit/logs', expect.objectContaining({ params: expect.objectContaining({ page: 1 }) }));
+
+    // A live event goes on top of the history.
+    act(() => fake.emit('new_event', { ...row, event_type: 'card_state_changed', card_state: 'RETURNED', destination_stop_id: null }));
+    expect(within(feed).getAllByRole('listitem')[0]).toHaveTextContent('BUS-1: card returned');
+  });
+
+  it('says so when recent activity cannot be loaded, and still shows live events', async () => {
+    serve([bus()], new Error('500'));
+    render(<DashboardHome />);
+    const feed = screen.getByRole('region', { name: 'Live feed' });
+    expect(await within(feed).findByText(/Could not load recent activity/)).toBeInTheDocument();
+    act(() => fake.emit('new_event', { vehicle_id: 'BUS-1', card_state: null, passenger_count: 1, fare_centavos: null, destination_stop_id: null, event_type: 'trip_created' }));
+    expect(within(feed).getAllByRole('listitem')[0]).toHaveTextContent('BUS-1: 1 passenger boarded');
   });
 });
