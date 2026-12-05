@@ -86,8 +86,75 @@ body {
 }
 
 .btn-primary:disabled {
-  opacity: 0.5;
+  background: var(--bg-hover);
+  color: var(--text-disabled);
   cursor: not-allowed;
+}
+
+/* Sign-in: one plain form on the page, no card around it. */
+.login-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.login-form {
+  width: 100%;
+  max-width: 320px;
+  display: grid;
+  gap: 16px;
+}
+
+.login-wordmark {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.login-sub {
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 16px text so phones don't zoom in on focus. */
+.field input {
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text-primary);
+  background: var(--bg-dark);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  transition: border-color 0.15s ease;
+}
+
+.field input:hover {
+  border-color: #525252;
+}
+
+.field input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+
+.login-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.login-form .btn-primary {
+  width: 100%;
+  margin-top: 4px;
 }
 
 /* Fleet board figures: one hairline-divided strip, two by two on a phone. */
