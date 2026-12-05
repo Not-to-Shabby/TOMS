@@ -67,7 +67,7 @@ fun MoreScreen(
         var input by remember { mutableStateOf(current) }
         AlertDialog(
             onDismissRequest = { editUrl = null },
-            title = { Text("Server URL") },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Server URL") },
             text = {
                 OutlinedTextField(
                     value = input,
@@ -89,7 +89,7 @@ fun MoreScreen(
         var input by remember { mutableStateOf(current) }
         AlertDialog(
             onDismissRequest = { editToken = null },
-            title = { Text("Device Token") },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Device Token") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Paste <device_id>.<secret> from dashboard enrollment.", style = MaterialTheme.typography.bodySmall)
@@ -137,6 +137,9 @@ fun MoreScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
             HandChoice("Phone NFC", state.readerChoice == ph.toms.conductor.reader.ReaderChoice.PHONE_NFC) { onReaderChoice(ph.toms.conductor.reader.ReaderChoice.PHONE_NFC) }
             HandChoice("USB reader", state.readerChoice == ph.toms.conductor.reader.ReaderChoice.USB) { onReaderChoice(ph.toms.conductor.reader.ReaderChoice.USB) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            HandChoice("Keyboard reader", state.readerChoice == ph.toms.conductor.reader.ReaderChoice.KEYBOARD) { onReaderChoice(ph.toms.conductor.reader.ReaderChoice.KEYBOARD) }
             HandChoice("Auto", state.readerChoice == ph.toms.conductor.reader.ReaderChoice.AUTO) { onReaderChoice(ph.toms.conductor.reader.ReaderChoice.AUTO) }
         }
         reader?.let { r ->
@@ -148,7 +151,7 @@ fun MoreScreen(
             if (r.canRetry) QuietButton("Try again", onReaderRetry, Modifier.fillMaxWidth())
         }
         Text(
-            "Auto uses a USB card reader when one is plugged into the phone, and the phone's NFC when not. Only one is used at a time.",
+            "Auto uses a reader plugged into the phone (a keyboard reader first, then a USB reader), and the phone's NFC when none is. Only one is used at a time.",
             style = MaterialTheme.typography.bodyMedium,
             color = TomsColors.InkSoft,
         )
