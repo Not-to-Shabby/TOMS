@@ -1,6 +1,7 @@
 package ph.toms.conductor
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -13,6 +14,8 @@ import androidx.compose.runtime.setValue
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import ph.toms.conductor.reader.CardReaderManager
+import ph.toms.conductor.reader.ReaderKeysScope
+import ph.toms.conductor.reader.toReaderKey
 import ph.toms.conductor.ui.AssignmentScreen
 import ph.toms.conductor.ui.ConductorApp
 import ph.toms.conductor.ui.ConductorViewModel
@@ -41,7 +44,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            TomsTheme {
+            // The keyboard reader takes its keys on this window before a text field or the input method sees them.
+            ReaderKeysScope(readers.keys) { TomsTheme {
                 // The phone-setup check comes first: nothing else starts until the app runs the way the research setup needs.
                 val wp by workProfile.state.collectAsState()
                 if (!wp.passed) {
@@ -113,7 +117,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-            }
+            } }
         }
     }
+
+    /** The keyboard reader's keys never reach a view of this window, whatever has focus. Other keys go on as before. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = readers.keys.offer(event.toReaderKey()) || super.dispatchKeyEvent(event)
 }

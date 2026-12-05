@@ -4,10 +4,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Which kind of reader produced a tap. */
-enum class ReaderKind { PHONE_NFC, USB }
+enum class ReaderKind { PHONE_NFC, USB, KEYBOARD }
 
-/** What the conductor picked in More. [AUTO] uses a USB reader when one is attached and working, the phone's NFC otherwise. */
-enum class ReaderChoice { PHONE_NFC, USB, AUTO }
+/**
+ * What the conductor picked in More. [USB] is the smart-card (CCID) reader, [KEYBOARD] the reader that types the UID. [AUTO] uses an
+ * attached external reader (keyboard or CCID) when one is working, the phone's NFC otherwise.
+ */
+enum class ReaderChoice { PHONE_NFC, USB, KEYBOARD, AUTO }
 
 /** What a reader can say about itself. The reasons are plain words for the conductor, never a code or a class name. */
 sealed interface ReaderStatus {

@@ -288,7 +288,7 @@ private fun TripCard(
 fun ConfirmMarkLostDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mark this card lost?") },
+        title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Mark this card lost?") },
         text = {
             Text(
                 "The card stays lost until it is reconciled, so it cannot be used again. Its trip stays " +

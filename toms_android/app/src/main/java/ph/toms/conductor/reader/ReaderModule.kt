@@ -20,6 +20,9 @@ abstract class ReaderBindings {
     @Binds
     abstract fun usbHost(impl: AndroidUsbReaderHost): UsbReaderHost
 
+    @Binds
+    abstract fun keyboardReaderDevices(impl: AndroidKeyboardReaderDevices): KeyboardReaderDevices
+
     companion object {
         /** One scope for the readers, alive as long as the app; a reader fault never takes it down. */
         @Provides
@@ -31,6 +34,7 @@ abstract class ReaderBindings {
         fun cardReaderManager(
             nfc: NfcReader,
             host: UsbReaderHost,
+            keyboardDevices: KeyboardReaderDevices,
             settings: SettingsStore,
             scope: CoroutineScope,
         ): CardReaderManager {
@@ -43,6 +47,7 @@ abstract class ReaderBindings {
                 usb = UsbCcidCardReader(host, scope, Dispatchers.IO, log = log),
                 choice = settings.readerChoice,
                 scope = scope,
+                keyboard = KeyboardWedgeCardReader(keyboardDevices, scope, log = if (BuildConfig.DEBUG) { m -> Log.d("KeyboardReader", m) } else { _ -> }),
             )
         }
     }

@@ -133,7 +133,7 @@ fun EnrolScreen(onClose: () -> Unit, vm: EnrolViewModel = hiltViewModel()) {
     state.confirm?.let { ask ->
         AlertDialog(
             onDismissRequest = { if (state.step != EnrolStep.Working) vm.cancel() },
-            title = { Text("Enrol with this server?") },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Enrol with this server?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // The full host, never shortened: a look-alike host must be readable to the end.
