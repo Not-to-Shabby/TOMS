@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { useAuth } from '../lib/auth';
 
@@ -22,6 +22,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -33,28 +34,37 @@ export default function Login() {
     } catch (err) {
       setError(loginErrorMessage(err));
       setPassword('');
+      // The cleared password disables the button that had focus; put the cursor where the next try starts.
+      passwordRef.current?.focus();
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div style={{ display: 'grid', placeItems: 'center', height: '100vh' }}>
-      <form onSubmit={submit} className="glass-panel" style={{ width: 360, padding: 32, display: 'grid', gap: 16 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent)', letterSpacing: 2 }}>TOMS</h1>
-        <label style={{ display: 'grid', gap: 6 }}>
-          Username
+    <main className="login-page">
+      <form onSubmit={submit} className="login-form" aria-labelledby="login-title">
+        <div>
+          <h1 id="login-title" className="login-wordmark">TOMS</h1>
+          <p className="login-sub">Sign in to the fleet dashboard</p>
+        </div>
+        <label className="field">
+          <span>Username</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required />
         </label>
-        <label style={{ display: 'grid', gap: 6 }}>
-          Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+        <label className="field">
+          <span>Password</span>
+          <input ref={passwordRef} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </label>
-        {error && <div role="alert" style={{ color: 'var(--danger, #ff4757)' }}>{error}</div>}
-        <button type="submit" disabled={busy || !username || !password}>
-          {busy ? 'Signing in...' : 'Sign in'}
+        {error && (
+          <p role="alert" className="login-error">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="btn-primary" disabled={busy || !username || !password}>
+          {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-    </div>
+    </main>
   );
 }

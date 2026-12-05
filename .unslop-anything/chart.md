@@ -14,7 +14,14 @@
 - `focus-removed` on `components/Modal.tsx`: the dialog panel takes focus only so Escape and Tab start inside it. It is not a control.
 - `clickable-div` on the mobile sidebar backdrop (`App.tsx`): a mouse shortcut, `aria-hidden`. The menu button is the keyboard way to close the menu.
 
+## Visits
+
+- 2026-12-05 Fleet Dashboard, tokens, sidebar, dialog.
+- 2026-12-06 Sign-in screen: a plain form with no card, labels above the fields, 16px inputs, a full-width primary button, the error in words under the fields, and focus back on the password after a refusal. The disabled button is now gray instead of half-faded white.
+
 ## Open
+
+- `Login.tsx` fails `react-refresh/only-export-components`: `loginErrorMessage` is exported beside the component. This was already the case before the restyle.
 
 - Pages other than the Fleet Dashboard still have their own layouts and some cyan `rgba(0,210,255,…)` literals: AuditLogs, AnalyticsHome, CardRegistry, ConductorsList, RouteBuilder (path colour `#00d2ff`), CardRowMenu (`#0d1320`). Each needs its own visit.
 - The map basemap (CARTO dark-matter) is a third-party style. It is near-monochrome but not tokenised.

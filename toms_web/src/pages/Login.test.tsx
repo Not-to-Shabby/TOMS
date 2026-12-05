@@ -84,6 +84,7 @@ describe('Login page', () => {
     await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Wrong username or password/);
     expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveFocus();
     expect(screen.getByText('OUT')).toBeInTheDocument();
     expect(tokenStore.get()).toBeNull();
   });
