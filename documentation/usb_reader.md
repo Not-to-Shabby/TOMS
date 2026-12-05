@@ -44,6 +44,65 @@ The passenger card is a UID only: it stores no balance. The app reads the card's
 
 - **Not confirmed, and a phone check.** The platform keeps the USB *power role* and *data role* of a port separate (`UsbPort`, `UsbPortStatus.POWER_ROLE_*`, `DATA_ROLE_*`, a system API), so a port can in principle be a host while it is a power sink, but whether the Tecno Pova 4's USB-C port, its firmware and the OTG-plus-charging adapter do it is a property of the phone and the adapter, not of the app. The app does nothing about charging; there is nothing to handle yet (see the claims in the PR). Do not assume it works: until it is checked, plan for the reader to run the phone from its own battery, and see the battery check below.
 
+## Keyboard reader
+
+A USB-C NFC reader that acts as a keyboard ("keyboard wedge"): when a card is tapped it types the card's UID and presses Enter. The reader on hand is an **R65 C**. It is not a CCID reader, so the USB reader above cannot read it; the app has a separate reader for it (`reader/KeyboardWedgeCardReader.kt`). The CCID reader stays as it was.
+
+**Nothing in this section has run on a phone, with the R65 C, or with a card.** The tests feed the app key events built the way a USB keyboard reports them.
+
+### Setting up the reader
+
+The reader is configured in the vendor's web tool, which talks to the reader's second (vendor-specific) USB interface. **The tool is third party and unverified by us**; the facts below are what its configuration page says.
+
+1. Open the vendor's configuration tool with the reader plugged into a computer.
+2. Set the output mode to **0x02**: the complete UID as hex digits, in normal byte order, then Enter.
+3. **Apply it permanently** in the tool. If it is not saved permanently the reader may go back to its factory mode (**0x0F**) after it loses power, and the app will then show "Keyboard reader sent unreadable data".
+4. Plug it into the phone (USB-C, or an OTG adapter). No permission dialog is expected (see below).
+5. On More, under Card reader, choose **Keyboard reader**, or leave **Auto**: Auto uses a plugged-in keyboard reader first, then a USB (CCID) reader, then the phone's NFC.
+
+### What the reader sends, and what the app accepts
+
+- It enumerates as a USB composite device, **VID FFFF, PID 0035** (from the tool; not verified). Its keyboard interface types the card number; the second, vendor-specific interface takes configuration, and the app never touches it.
+- In mode 0x02 a 7-byte UID is 14 hex digits (example `01020304050607`); one test tap typed `363AD875`, 8 digits, a 4-byte UID.
+- The app accepts **8, 14 or 20 hex digits** (4, 7 or 10-byte UIDs, the ISO 14443-A lengths), in either case, and nothing else. Any other length, or any key that is not a hex digit, is refused with "The reader sent something the app cannot read. Check the reader's output mode." Nothing is guessed from a wrong length.
+- The UID is turned into the app's one UID text, the same one the phone's NFC, the Return Machine and the server use: upper-case hex, the bytes in the order the card gives them (the app shows them with colons, `36:3A:D8:75`; the card list and the server compare without separators, `363AD875`). Whether the R65 C's "normal byte order" is the order the Return Machine reads for the same card is **not confirmed**: a phone check.
+- A read must come in one burst: every key no more than **50 ms** after the one before (`WedgeParser.MAX_KEY_GAP_MILLIS`). **That number is not measured.** It is a margin over how often a USB keyboard reports a key (about 10 ms is common for keyboards, not confirmed for this reader) and well under the time between two keys a person types. A slower gap drops what was collected, so a person typing on another keyboard, or a reader that stalls half way, never makes a card. Time a real burst and tune it there.
+
+### How the app keeps the reader's keys out of everything else
+
+- **Which keyboard is the reader.** Android gives every key the id of the device it came from (`KeyEvent.getDeviceId`). The app keeps the ids of attached input devices that are external, not virtual, send keyboard keys, and have the reader's vendor and product id (`InputDevice.getVendorId`/`getProductId`, public since API 19; `isExternal`, public since API 29; `isVirtual`; `supportsSource(SOURCE_KEYBOARD)`). `InputManager.registerInputDeviceListener` (public since API 16) says when one is plugged in or out. The phone's own keys and any other keyboard are left alone. Source: `api-versions.xml` of the Android 36 SDK platform. `InputDevice.isFullKeyboard` and `KeyEvent.getDevice` would also help but are hidden.
+- **Digits whatever the layout.** The app reads the key's scan code (the Linux key code the keyboard reports), which a keyboard layout chosen in Android or Caps Lock does not change, and only falls back to the key code when there is no scan code. The Android French layout, for example, maps the physical key that types `a` on a US keyboard to `KEYCODE_Q` (`keyboard_layout_french.kcm`, `map key 16 A` / `map key 30 Q`), so key codes alone would read some UIDs wrong under such a layout.
+- **Taken before anything sees them.** Android passes a key to the focused window in stages: the pre-IME pass (`View.dispatchKeyEventPreIme`), then the input method, then the views (`dispatchKeyEvent`, through the window's callback, which is the activity for the main window) (AOSP `ViewRootImpl`, `ViewPreImeInputStage` → `ImeInputStage` → `EarlyPostImeInputStage` → `ViewPostImeInputStage`). A stage that returns "handled" ends the key there: it does not just observe it. The app takes the reader's keys in two places:
+  - the pre-IME pass, through Compose's `Modifier.onPreInterceptKeyBeforeSoftKeyboard` on the window's whole content (Compose routes `dispatchKeyEventPreIme` to the focused node's ancestors, so this works while a text field or button inside it has focus), so a focused text field's input method never gets them;
+  - the window's callback (`MainActivity.dispatchKeyEvent`, and the same wrapper in every dialog's window), which sees every key the earlier stages did not take, whatever has focus or when nothing has.
+  A key from the reader is taken in both whether or not the keyboard reader is in use, so a card tapped while the phone's NFC is chosen types nothing anywhere; it just does not board. Every dialog in the app is guarded the same way, because a dialog is its own window.
+- **Not confirmed on a phone.** Android also marks a typing key as the end of touch mode (`EarlyPostImeInputStage` runs before the window callback); an Enter there may move focus to a default view. The keys are taken in the pre-IME pass first, which runs before that, but this is a phone check.
+
+### Other findings
+
+- **No USB permission.** Android's USB host service ignores a device whose every interface is a HID boot device (`UsbHostManager.isDenyListed`: class HID with the boot subclass) and keyboards go to the input system, not to apps. The R65 C also has a vendor interface, so Android may list it as a USB device too; the app never asks for it. Whether a permission dialog ever appears for this reader: **not confirmed**.
+- **The on-screen keyboard.** With a hardware keyboard attached, Android's input method normally hides its keyboard unless "Show on-screen keyboard" is on (`InputMethodService.onEvaluateInputViewShown`: shown when there is no hard keyboard or it is hidden, or when that setting is on). So while the reader is plugged in, a conductor who taps a text field (Device Token, the enrol code, sign-in) may not see the on-screen keyboard. That is the system's behaviour, not the app's; the setting is in Android's keyboard settings. **Not confirmed** on the Tecno phone.
+- **Work profile.** Nothing found about hardware keyboards in a work profile; the input system is not per-profile in the sources read. **Not confirmed**: a phone check.
+
+### Limits
+
+- Two readers of the same model plugged in at once both count as the reader; their keys are kept apart by device id.
+- A reader that is not in the list of known vendor and product ids is treated as an ordinary keyboard: its keys type, and nothing reads from it. A new model needs its ids added in `KeyboardReaderMatch.KNOWN`.
+- A possible follow-up, **not built**: a manual card-number entry screen for when no reader works.
+
+### Keyboard reader checklist (all unticked)
+
+- [ ] The real R65 C types a card's UID in mode 0x02, and the app reads it (8 digits for the test card).
+- [ ] The same card gives the same UID through the R65 C as the Return Machine reads (byte order and case).
+- [ ] A 7-byte card reads as 14 digits.
+- [ ] Unplug and replug: the chip goes to "No keyboard reader" and back to "Keyboard reader ready", and Auto switches readers.
+- [ ] The plug-in and unplug notice appears on the conductor screen and on More.
+- [ ] Typing into text fields (Device Token, server address, enrol code, sign-in) while the reader is attached: a tapped card types nothing into them and submits nothing; another keyboard still types.
+- [ ] The on-screen keyboard behaviour with the reader attached.
+- [ ] Inside the work profile (PR #36): the reader is found and reads.
+- [ ] The reader keeps mode 0x02 after unplugging and after a phone reboot.
+- [ ] A one-hour battery draw with the reader plugged in.
+
 ## Limits to know
 
 - A card swapped for another **with no empty moment in between** is not seen as a new card (the reader's slot status stays "present"). A person lifts one card and presents the next, so there is a gap; the test for this documents the limit.
