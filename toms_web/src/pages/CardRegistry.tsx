@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Plus, Search, QrCode, Printer, Download, Radio, CheckCircle2, AlertTriangle, XCircle, Bus, Layers, Wifi, ExternalLink } from 'lucide-react';
+import { Plus, Search, QrCode, Printer, Download, Radio, CheckCircle2, AlertTriangle, XCircle, Bus, Layers, Wifi, ExternalLink, Info } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, downloadFile } from '../lib/api';
@@ -438,7 +438,7 @@ export default function CardRegistry() {
         </button>
         <button
           onClick={() => setShowPairModal(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', borderRadius: '8px', whiteSpace: 'nowrap', border: '1px solid var(--accent)', background: 'rgba(0, 210, 255, 0.12)', color: 'var(--accent)', cursor: 'pointer', fontWeight: 700 }}
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', borderRadius: '8px', whiteSpace: 'nowrap', border: '1px solid var(--accent)', background: 'transparent', color: 'var(--accent)', cursor: 'pointer', fontWeight: 700 }}
         >
           <QrCode size={18} />
           <span>Pair printed card{unpairedCount > 0 ? ` (${unpairedCount} waiting)` : ''}</span>
@@ -479,7 +479,7 @@ export default function CardRegistry() {
                   borderRadius: '6px',
                   border: '1px solid var(--border)',
                   background: statusFilter === s ? 'var(--accent)' : 'transparent',
-                  color: statusFilter === s ? '#fff' : 'var(--text-secondary)',
+                  color: statusFilter === s ? 'var(--bg-dark)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                   fontSize: '12px',
                   textTransform: 'capitalize',
@@ -504,7 +504,7 @@ export default function CardRegistry() {
               borderRadius: '6px',
               border: '1px solid var(--border)',
               background: vehicleFilter === 'all' ? 'var(--accent)' : 'transparent',
-              color: vehicleFilter === 'all' ? '#fff' : 'var(--text-secondary)',
+              color: vehicleFilter === 'all' ? 'var(--bg-dark)' : 'var(--text-secondary)',
               cursor: 'pointer',
               fontSize: '12px',
               fontWeight: 600,
@@ -523,7 +523,7 @@ export default function CardRegistry() {
                   borderRadius: '6px',
                   border: '1px solid var(--border)',
                   background: vehicleFilter === v.id ? 'var(--accent)' : 'transparent',
-                  color: vehicleFilter === v.id ? '#fff' : 'var(--text-secondary)',
+                  color: vehicleFilter === v.id ? 'var(--bg-dark)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                   fontSize: '12px',
                   fontWeight: 600,
@@ -540,7 +540,7 @@ export default function CardRegistry() {
               borderRadius: '6px',
               border: '1px solid var(--border)',
               background: vehicleFilter === 'unassigned' ? 'var(--accent)' : 'transparent',
-              color: vehicleFilter === 'unassigned' ? '#fff' : 'var(--text-secondary)',
+              color: vehicleFilter === 'unassigned' ? 'var(--bg-dark)' : 'var(--text-secondary)',
               cursor: 'pointer',
               fontSize: '12px',
               fontWeight: 600,
@@ -582,7 +582,6 @@ export default function CardRegistry() {
                 {/* Vehicle Group Header */}
                 <div style={{
                   padding: '16px 24px',
-                  background: 'rgba(0, 210, 255, 0.06)',
                   borderBottom: '1px solid var(--border)',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -591,19 +590,11 @@ export default function CardRegistry() {
                   gap: '12px',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '8px',
-                      background: section.vehicleId ? 'var(--accent-glow)' : 'rgba(255,255,255,0.06)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: section.vehicleId ? 'var(--accent)' : 'var(--text-secondary)',
-                    }}>
-                      {section.vehicleId ? <Bus size={20} /> : <Layers size={20} />}
-                    </div>
+                    <span aria-hidden="true" style={{ display: 'grid', color: 'var(--text-secondary)' }}>
+                      {section.vehicleId ? <Bus size={18} /> : <Layers size={18} />}
+                    </span>
                     <div>
-                      <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
                         {section.title}
                       </div>
                       <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -669,7 +660,7 @@ export default function CardRegistry() {
                     </thead>
                     <tbody>
                       {section.items.map((c) => (
-                        <tr key={c.card_uuid} style={{ borderBottom: '1px solid var(--border)', background: selected.has(c.card_uuid) || allMatching ? 'rgba(0, 210, 255, 0.07)' : undefined }}>
+                        <tr key={c.card_uuid} style={{ borderBottom: '1px solid var(--border)', background: selected.has(c.card_uuid) || allMatching ? 'var(--accent-glow)' : undefined }}>
                           <td style={{ padding: '14px 0 14px 24px', width: 24 }}>
                             <input
                               type="checkbox"
@@ -814,7 +805,7 @@ export default function CardRegistry() {
             </div>
 
             {hasWebNfc ? (
-              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(0, 210, 255, 0.08)', border: '1px solid var(--accent)', borderRadius: '8px', textAlign: 'center' }}>
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'var(--accent-glow)', border: '1px solid var(--border-strong)', borderRadius: '8px', textAlign: 'center' }}>
                 <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
                   Web NFC is active. Click below and tap the card against your phone.
                 </p>
@@ -835,8 +826,9 @@ export default function CardRegistry() {
                 )}
               </div>
             ) : (
-              <div style={{ marginBottom: '16px', padding: '12px 16px', background: 'rgba(255, 255, 255, 0.04)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                ℹ️ Web NFC requires Chrome on Android. For desktop or unsupported browsers, enter the NFC UID manually below.
+              <div style={{ marginBottom: '16px', padding: '12px 16px', background: 'rgba(255, 255, 255, 0.04)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                <Info size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+                Web NFC requires Chrome on Android. For desktop or unsupported browsers, enter the NFC UID manually below.
               </div>
             )}
 
@@ -1000,7 +992,7 @@ export default function CardRegistry() {
                     padding: '8px 16px',
                     borderRadius: '6px',
                     border: '1px solid var(--accent)',
-                    background: 'rgba(0, 210, 255, 0.08)',
+                    background: 'transparent',
                     color: 'var(--accent)',
                     cursor: 'pointer',
                     fontSize: '12px',

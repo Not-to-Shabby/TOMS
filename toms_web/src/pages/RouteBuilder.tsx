@@ -5,7 +5,7 @@ import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, us
 import type { DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Trash2, Save, Calculator, MapPin, Activity, X, Clock, ChevronDown, ChevronRight } from 'lucide-react';
+import { GripVertical, Trash2, Save, Calculator, MapPin, Activity, X, Clock, ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import axios from 'axios';
 import maplibregl from 'maplibre-gl';
@@ -794,17 +794,20 @@ export default function RouteBuilder() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  padding: '4px 12px',
-                  borderRadius: '16px',
-                  border: `2px solid ${p.color}`,
-                  background: p.id === activePathId ? p.color : 'transparent',
-                  color: p.id === activePathId ? '#000' : p.color,
-                  fontWeight: 600,
+                  padding: '4px 10px',
+                  borderRadius: 'var(--radius)',
+                  border: `1px solid ${p.id === activePathId ? 'var(--border-strong)' : 'var(--border)'}`,
+                  background: p.id === activePathId ? 'var(--bg-hover)' : 'transparent',
+                  color: p.id === activePathId ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  fontWeight: p.id === activePathId ? 600 : 400,
                   fontSize: '12px',
                 }}
               >
+                {/* The path's own colour, the same one its line has on the map. */}
+                <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: p.color, flexShrink: 0 }} />
                 <button 
                   onClick={() => handlePathSwitch(p.id)}
+                  aria-pressed={p.id === activePathId}
                   style={{
                     background: 'transparent',
                     border: 'none',
@@ -834,13 +837,17 @@ export default function RouteBuilder() {
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
                     onMouseLeave={(e) => e.currentTarget.style.opacity = '0.6'}
+                    aria-label={`Delete path ${p.name}`}
                   >
                     <X size={14} />
                   </button>
                 )}
               </div>
             ))}
-            <button onClick={handleAddPath} style={{ padding: '6px 12px', borderRadius: '16px', border: '1px dashed var(--text-secondary)', background: 'transparent', color: 'var(--text-secondary)', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>+ Add Path</button>
+            <button onClick={handleAddPath} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: 'var(--radius)', border: '1px dashed var(--border-strong)', background: 'transparent', color: 'var(--text-secondary)', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              <Plus size={14} aria-hidden="true" />
+              Add path
+            </button>
           </div>
         )}
 
@@ -910,7 +917,7 @@ export default function RouteBuilder() {
                     background: scheduleEnabled ? 'var(--accent)' : 'rgba(255,255,255,0.1)',
                     position: 'relative',
                     cursor: 'pointer',
-                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                    transition: 'background-color 0.2s ease, border-color 0.2s ease',
                     display: 'flex',
                     alignItems: 'center',
                     padding: '2px',
@@ -921,7 +928,7 @@ export default function RouteBuilder() {
                     width: '14px',
                     height: '14px',
                     borderRadius: '50%',
-                    background: '#fff',
+                    background: scheduleEnabled ? 'var(--bg-dark)' : 'var(--text-secondary)',
                     transform: scheduleEnabled ? 'translateX(16px)' : 'translateX(0px)',
                     transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.4)'
@@ -1052,7 +1059,7 @@ export default function RouteBuilder() {
                 borderRadius: '10px',
                 background: enableSnapping ? 'var(--accent)' : 'rgba(255,255,255,0.1)',
                 position: 'relative',
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                transition: 'background-color 0.2s ease, border-color 0.2s ease',
                 display: 'flex',
                 alignItems: 'center',
                 padding: '2px',
@@ -1063,7 +1070,7 @@ export default function RouteBuilder() {
                 width: '14px',
                 height: '14px',
                 borderRadius: '50%',
-                background: '#fff',
+                background: enableSnapping ? 'var(--bg-dark)' : 'var(--text-secondary)',
                 transform: enableSnapping ? 'translateX(16px)' : 'translateX(0px)',
                 transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.4)'
@@ -1130,9 +1137,9 @@ export default function RouteBuilder() {
                 type="circle"
                 paint={{
                   'circle-radius': ['*', ['get', 'radius_m'], 0.5], // Visual approximation multiplier
-                  'circle-color': 'rgba(0, 210, 255, 0.15)',
+                  'circle-color': 'rgba(237, 237, 237, 0.08)',
                   'circle-stroke-width': 1,
-                  'circle-stroke-color': 'rgba(0, 210, 255, 0.5)',
+                  'circle-stroke-color': 'rgba(237, 237, 237, 0.45)',
                 }}
               />
             </Source>
@@ -1246,8 +1253,7 @@ export default function RouteBuilder() {
                 border: '3px solid #000',
                 width: '16px', 
                 height: '16px', 
-                borderRadius: '50%', 
-                boxShadow: '0 0 8px var(--accent-glow)'
+                borderRadius: '50%'
               }} />
             </Marker>
           ))}
@@ -1332,13 +1338,12 @@ export default function RouteBuilder() {
                   padding: '8px 16px',
                   borderRadius: '6px',
                   background: 'var(--accent)',
-                  color: '#fff',
+                  color: 'var(--bg-dark)',
                   border: 'none',
                   fontSize: '13px',
                   cursor: 'pointer',
                   fontWeight: 600,
-                  boxShadow: '0 2px 8px var(--accent-glow)',
-                  transition: 'all 0.15s ease'
+                  transition: 'background-color 0.15s ease'
                 }}
               >
                 Confirm

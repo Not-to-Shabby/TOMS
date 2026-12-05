@@ -312,7 +312,7 @@ export default function ConductorsList() {
                             fontSize: '12px',
                             fontWeight: 600,
                             textDecoration: 'none',
-                            background: 'rgba(0, 210, 255, 0.1)',
+                            background: 'var(--accent-glow)',
                             padding: '4px 8px',
                             borderRadius: '4px'
                           }}
