@@ -53,9 +53,12 @@ export default function Modal({ title, onClose, children, width = 460, side = fa
           maxHeight: side ? '100%' : '92vh',
           overflow: 'auto',
           padding: 24,
+          // The panel takes focus only so Escape and Tab start inside it; it is not a control, so it needs no ring.
           outline: 'none',
-          borderRadius: side ? '16px 0 0 16px' : undefined,
-          background: '#0d1320',
+          borderRadius: side ? 'var(--radius) 0 0 var(--radius)' : undefined,
+          background: 'var(--bg-card)',
+          borderColor: 'var(--border-strong)',
+          boxShadow: '0 16px 48px rgba(0, 0, 0, 0.6)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>

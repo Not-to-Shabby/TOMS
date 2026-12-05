@@ -1,0 +1,20 @@
+# TOMS web: design chart
+
+- **Platforms:** web (toms_web, React + Vite). Admin app, dark only. The public receipt and card-entry pages share the tokens but are their own scope.
+- **Style:** monochrome. Black, white and a gray ramp; one radius (8px); hairlines instead of shadows; two weights (400, 600); tabular figures for numbers; monospace for IDs.
+- **Accent:** near-white `#ededed`, only for the primary action, the selected item and focus.
+- **Status colour:** red, amber and green only when something really is full, stale, offline or failing.
+- **Font:** the system font. Inter was dropped (2026-12-05), which also removes a Google Fonts request.
+- **Product:** a live board for a minibus operator's office, used at a desk all day and sometimes on a phone. Character: exact, quiet, a little dry.
+- **Signature:** the vehicle ID in monospace, with its data age in tabular figures ("BUS-1 · synced 2 min ago").
+
+## Accepted
+
+- Palette tell (an all-neutral palette): waived by the monochrome style, 2026-12-05.
+- `focus-removed` on `components/Modal.tsx`: the dialog panel takes focus only so Escape and Tab start inside it. It is not a control.
+- `clickable-div` on the mobile sidebar backdrop (`App.tsx`): a mouse shortcut, `aria-hidden`. The menu button is the keyboard way to close the menu.
+
+## Open
+
+- Pages other than the Fleet Dashboard still have their own layouts and some cyan `rgba(0,210,255,…)` literals: AuditLogs, AnalyticsHome, CardRegistry, ConductorsList, RouteBuilder (path colour `#00d2ff`), CardRowMenu (`#0d1320`). Each needs its own visit.
+- The map basemap (CARTO dark-matter) is a third-party style. It is near-monochrome but not tokenised.

@@ -90,25 +90,25 @@ export interface FeedEvent {
   destination_stop_id: string | null;
 }
 
-/** One readable line for the Live Feed. Unknown event types still produce a line, so nothing is silently dropped. */
+/** One readable line for the Live Feed, in words only (no emoji). Unknown event types still produce a line, so nothing is silently dropped. */
 export function feedMessage(e: FeedEvent): string {
   const bus = e.vehicle_id ?? 'Unassigned phone';
   const people = e.passenger_count && e.passenger_count > 1 ? `${e.passenger_count} passengers` : '1 passenger';
   const fare = e.fare_centavos ? ` ${pesos(e.fare_centavos)}` : '';
   if (e.event_type === 'trip_created') {
-    return `🚌 ${bus}: ${people} boarded${e.destination_stop_id ? ` for ${e.destination_stop_id}` : ''}${fare ? ` (${fare.trim()})` : ''}`;
+    return `${bus}: ${people} boarded${e.destination_stop_id ? ` for ${e.destination_stop_id}` : ''}${fare ? ` (${fare.trim()})` : ''}`;
   }
   if (e.event_type === 'card_state_changed') {
     switch (e.card_state) {
-      case 'ASSIGNED_PAID': return `💰 ${bus}: paid${fare} for ${people}`;
-      case 'RETURNED': return `🚶 ${bus}: card returned, ${people} off`;
-      case 'RETURNED_UNPAID': return `⚠️ ${bus}: card returned UNPAID${fare}`;
-      case 'AVAILABLE': return `✅ ${bus}: card free again`;
-      case 'LOST': return `❗ ${bus}: card marked lost`;
-      default: return `⚡ ${bus}: card ${(e.card_state ?? 'changed').toLowerCase().replace(/_/g, ' ')}`;
+      case 'ASSIGNED_PAID': return `${bus}: paid${fare} for ${people}`;
+      case 'RETURNED': return `${bus}: card returned, ${people} off`;
+      case 'RETURNED_UNPAID': return `${bus}: card returned UNPAID${fare}`;
+      case 'AVAILABLE': return `${bus}: card free again`;
+      case 'LOST': return `${bus}: card marked lost`;
+      default: return `${bus}: card ${(e.card_state ?? 'changed').toLowerCase().replace(/_/g, ' ')}`;
     }
   }
-  return `⚡ ${bus}: ${e.event_type.replace(/_/g, ' ')}`;
+  return `${bus}: ${e.event_type.replace(/_/g, ' ')}`;
 }
 
 /** A blank box means the standard 20%. A typed 0 means no discount and must stay 0. */
