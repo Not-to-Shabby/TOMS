@@ -69,6 +69,20 @@ export function pesoAmount(centavos: number): string {
   return `₱${(centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** The event types the Live feed shows: boardings and card changes (paid, returned, lost). */
+export const FEED_EVENT_TYPES = ['trip_created', 'card_state_changed'];
+
+/** A feed time: the clock time today, otherwise the short date. Empty when the time is unknown. */
+export function feedTime(iso: string, now = Date.now()): string {
+  const t = new Date(iso);
+  if (!iso || Number.isNaN(t.getTime())) return '';
+  const today = new Date(now);
+  const sameDay = t.getFullYear() === today.getFullYear() && t.getMonth() === today.getMonth() && t.getDate() === today.getDate();
+  return sameDay
+    ? t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : t.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
 /** What the status column says, in words. Empty when there is nothing to say. */
 export function statusText(bus: FleetStatus, now = Date.now()): string {
   if (bus.status === 'Offline') return 'Offline';
