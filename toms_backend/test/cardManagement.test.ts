@@ -802,7 +802,7 @@ describe('telling the phone the number printed on each card', () => {
     expect(body.cards).toEqual({ [await nfcOf(a)]: a });
     expect(body.statuses).toEqual({});
     expect(body.count).toBe(1);
-    expect(Object.keys(body).sort()).toEqual(['cards', 'count', 'serials', 'statuses', 'timestamp', 'vehicle_id']);
+    expect(Object.keys(body).sort()).toEqual(['cards', 'count', 'labels', 'serials', 'statuses', 'timestamp', 'vehicle_id']);
   });
 
   it('leaves out a card that has no serial, and sends an empty object when none have one', async () => {
@@ -843,6 +843,34 @@ describe('telling the phone the number printed on each card', () => {
     // A device cannot ask for another vehicle: the query parameter is ignored for it.
     expect(Object.keys((await approved(deviceToken, '?vehicle_id=BUS-2')).body.serials)).toEqual(['04330001']);
     expect(Object.keys((await approved(admin)).body.serials).sort()).toEqual(['04330001', '04330002']);
+  });
+
+  it('sends the label only where it says more than the serial, the way the registry page shows it', async () => {
+    const [same, named] = await cards(2); // batch-style: label is "Card 1", "Card 2"; serial BK-1, BK-2
+    await patch(same, { label: 'BK-1' }); // label equal to the serial: nothing more to say
+    await patch(named, { label: 'Front door' });
+    const { labels } = (await approved()).body;
+    expect(labels).toEqual({ [await nfcOf(named)]: 'Front door' });
+    expect(labels[await nfcOf(same)]).toBeUndefined();
+  });
+
+  it('trims the label, leaves out an empty one, and keeps the other fields as they were', async () => {
+    const [a, b] = await cards(2);
+    await patch(a, { label: '  Back seat  ' });
+    await patch(b, { label: '' });
+    const body = (await approved()).body;
+    expect(body.labels).toEqual({ [await nfcOf(a)]: 'Back seat' });
+    expect(Object.keys(body).sort()).toEqual(['cards', 'count', 'labels', 'serials', 'statuses', 'timestamp', 'vehicle_id']);
+  });
+
+  it('keeps the label of a card taken out of service, and scopes labels like the cards', async () => {
+    await pool.query("INSERT INTO vehicles (id, plate_number) VALUES ('BUS-1', 'AAA-111'), ('BUS-2', 'BBB-222')");
+    await post('/api/cards', { nfc_uid: '04550001', serial: 'M-1', label: 'Mine', vehicle_id: 'BUS-1' });
+    await post('/api/cards', { nfc_uid: '04550002', serial: 'O-1', label: 'Other', vehicle_id: 'BUS-2' });
+    const lost = (await post('/api/cards', { nfc_uid: '04550003', serial: 'S-1', label: 'Spare lost' })).body.card_uuid;
+    await post(`/api/cards/${lost}/status`, { status: 'lost', reason: 'x' });
+    await pool.query("UPDATE devices SET vehicle_id = 'BUS-1' WHERE device_id = 'dev-1'");
+    expect((await approved()).body.labels).toEqual({ '04550001': 'Mine', '04550003': 'Spare lost' });
   });
 
   it('keeps the number when the card is edited, re-paired or moved to another vehicle (the serial is fixed once the card exists)', async () => {
