@@ -204,7 +204,7 @@ class ConductorViewModel @Inject constructor(
         viewModelScope.launch {
             trips.loadApprovedCardList()?.let { cached ->
                 if (cached.cards.isNotEmpty() || cached.statuses.isNotEmpty()) {
-                    _state.update { it.copy(config = it.config.copy(approvedCards = ApprovedCards(cached.cards, cached.statuses, cached.serials))) }
+                    _state.update { it.copy(config = it.config.copy(approvedCards = ApprovedCards(cached.cards, cached.statuses, cached.serials, cached.labels))) }
                 }
             }
             if (!deviceConfig.deviceToken.value.isNullOrBlank()) {
@@ -705,7 +705,7 @@ class ConductorViewModel @Inject constructor(
                 .onSuccess { list ->
                     trips.saveApprovedCardList(list)
                     _state.update {
-                        it.copy(config = it.config.copy(approvedCards = ApprovedCards(list.cards, list.statuses, list.serials)))
+                        it.copy(config = it.config.copy(approvedCards = ApprovedCards(list.cards, list.statuses, list.serials, list.labels)))
                     }
                 }
         }

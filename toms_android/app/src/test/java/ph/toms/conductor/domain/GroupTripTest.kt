@@ -309,6 +309,14 @@ class ApprovedCardsTest {
         assertEquals(null, cards.serialFor("FFFFFFFF"))
     }
 
+    @Test fun `the card label is found however the chip id is written, trimmed, and none when blank`() {
+        val cards = ApprovedCards(mapOf("04AA11" to "u1"), labels = mapOf("04:aa:11" to " Front door ", "04BB22" to "  "))
+        assertEquals("Front door", cards.labelFor("04-AA-11"))
+        assertEquals(null, cards.labelFor("04BB22"))
+        assertEquals(null, cards.labelFor("FFFFFFFF"))
+        assertEquals(null, ApprovedCards(mapOf("04AA11" to "u1")).labelFor("04AA11"))
+    }
+
     @Test fun `no numbers means none, as with an older server or a card with no number`() {
         val cards = ApprovedCards(mapOf("04AA" to "uuid-1"))
         assertEquals(null, cards.serialFor("04AA"))

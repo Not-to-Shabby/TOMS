@@ -127,8 +127,12 @@ private fun CollectRow(
     }
 }
 
-/** The line that names a card on the Collect list: the number printed on it, or nothing when the registry has none. */
-fun cardNumberLine(cards: ApprovedCards, trip: Trip): String? = cards.serialFor(trip.nfcUid)?.let { "Card $it" }
+/**
+ * The line that names a card on the Collect list, the way the website's Card Label column does: the number printed on it, then the
+ * registry's label when that says something more ("Card RP-0042 · Front door"). Nothing when the registry has neither.
+ */
+fun cardNumberLine(cards: ApprovedCards, trip: Trip): String? =
+    listOfNotNull(cards.serialFor(trip.nfcUid), cards.labelFor(trip.nfcUid)).takeIf { it.isNotEmpty() }?.joinToString(" \u00B7 ", prefix = "Card ")
 
 @Composable
 fun CalcScreen(

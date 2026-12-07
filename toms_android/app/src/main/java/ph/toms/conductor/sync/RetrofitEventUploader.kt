@@ -65,6 +65,8 @@ data class ApprovedCardsResponse(
     val statuses: Map<String, String> = emptyMap(),
     /** Chip to the number printed on the card. Missing from an older server, so it defaults to none. */
     val serials: Map<String, String> = emptyMap(),
+    /** Chip to the card label where it differs from the number. Missing from an older server, so it defaults to none. */
+    val labels: Map<String, String> = emptyMap(),
     val count: Int = 0,
     val timestamp: String = "",
 )
@@ -263,7 +265,7 @@ class RetrofitEventUploader @Inject constructor(
         )
         return try {
             val res = api.fetchApprovedCards("Bearer $token")
-            Result.success(ApprovedCardList(res.cards, res.statuses, res.serials))
+            Result.success(ApprovedCardList(res.cards, res.statuses, res.serials, res.labels))
         } catch (e: Exception) {
             Result.failure(e)
         }

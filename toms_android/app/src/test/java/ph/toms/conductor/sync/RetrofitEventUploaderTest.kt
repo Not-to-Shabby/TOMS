@@ -238,6 +238,7 @@ class RetrofitEventUploaderTest {
         val config = TestConfigStore(initialUrl = server.url("/").toString())
         val list = RetrofitEventUploader(config, okHttpClient).fetchApprovedCards().getOrThrow()
         assertEquals(mapOf("AABBCCDD" to "RP-0001", "55667788" to "RP-0003"), list.serials)
+        assertTrue(list.labels.isEmpty())
 
         server.enqueue(
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
@@ -246,6 +247,17 @@ class RetrofitEventUploaderTest {
         val older = RetrofitEventUploader(config, okHttpClient).fetchApprovedCards().getOrThrow()
         assertTrue(older.serials.isEmpty())
         assertEquals(mapOf("AABBCCDD" to "uuid-123"), older.cards)
+    }
+
+    @Test
+    fun `fetchApprovedCards reads the card labels, and none from an older server`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                .setBody("""{"cards":{"AABBCCDD":"uuid-123"},"serials":{"AABBCCDD":"RP-0001"},"labels":{"AABBCCDD":"Front door"},"count":1}"""),
+        )
+        val config = TestConfigStore(initialUrl = server.url("/").toString())
+        val list = RetrofitEventUploader(config, okHttpClient).fetchApprovedCards().getOrThrow()
+        assertEquals(mapOf("AABBCCDD" to "Front door"), list.labels)
     }
 
     @Test

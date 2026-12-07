@@ -401,7 +401,10 @@ class TripRepository(
         val serials = db.config().get("approved_card_serials")
             ?.let { runCatching { json.decodeFromString<Map<String, String>>(it.json) }.getOrNull() }
             ?: emptyMap()
-        return ApprovedCardList(cards, statuses, serials)
+        val labels = db.config().get("approved_card_labels")
+            ?.let { runCatching { json.decodeFromString<Map<String, String>>(it.json) }.getOrNull() }
+            ?: emptyMap()
+        return ApprovedCardList(cards, statuses, serials, labels)
     }
 
     suspend fun loadApprovedCards(): Map<String, String>? = loadApprovedCardList()?.cards
@@ -412,6 +415,7 @@ class TripRepository(
         db.config().put(ConfigCacheEntity(key = "approved_cards", version = 1, json = json.encodeToString(list.cards), fetchedAtMillis = now))
         db.config().put(ConfigCacheEntity(key = "approved_card_statuses", version = 1, json = json.encodeToString(list.statuses), fetchedAtMillis = now))
         db.config().put(ConfigCacheEntity(key = "approved_card_serials", version = 1, json = json.encodeToString(list.serials), fetchedAtMillis = now))
+        db.config().put(ConfigCacheEntity(key = "approved_card_labels", version = 1, json = json.encodeToString(list.labels), fetchedAtMillis = now))
     }
 
     suspend fun saveApprovedCards(cards: Map<String, String>) = saveApprovedCardList(ApprovedCardList(cards))
