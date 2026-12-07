@@ -173,6 +173,60 @@ body {
   border-left: none;
 }
 
+/* The board under the figures: two columns of a fixed height (the page), so a long feed scrolls inside its
+   own panel instead of stretching the page and the map. */
+.fleet-board {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.fleet-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.fleet-feed {
+  flex: 1 1 0;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fleet-map {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  min-width: 0;
+  min-height: 320px;
+}
+
+/* Narrow: one column and the page itself scrolls; the feed is capped so it never pushes the map out of reach. */
+@media (max-width: 1000px) {
+  .fleet-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    flex: none;
+    min-height: auto;
+  }
+
+  .fleet-feed {
+    flex: none;
+    max-height: 420px;
+  }
+
+  .fleet-map {
+    height: 320px;
+  }
+}
+
 /* Fleet board rows: the whole row is one button, laid out as columns that line up down the list. */
 .fleet-row {
   width: 100%;
