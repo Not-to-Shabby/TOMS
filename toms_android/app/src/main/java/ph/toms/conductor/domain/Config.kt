@@ -48,14 +48,20 @@ data class FareConfig(
 data class ApprovedCardList(
     val cards: Map<String, String>,
     val statuses: Map<String, String> = emptyMap(),
+    /** Chip to the number printed on the card, when the server has one. Empty from an older server or for cards with no number. */
+    val serials: Map<String, String> = emptyMap(),
 )
 
 /** Maps the NFC UID read from a card to the printed QR card UUID. Set from the card registry. */
-class ApprovedCards(entries: Map<String, String>, statuses: Map<String, String> = emptyMap()) {
+class ApprovedCards(entries: Map<String, String>, statuses: Map<String, String> = emptyMap(), serials: Map<String, String> = emptyMap()) {
     private val byUid = entries.mapKeys { normalizeUid(it.key) }
+    private val serialByUid = serials.mapKeys { normalizeUid(it.key) }.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() }
     private val blockedByUid = statuses.mapKeys { normalizeUid(it.key) }.filterKeys { it !in byUid }
 
     fun cardUuidFor(uid: String): String? = byUid[normalizeUid(uid)]
+
+    /** The number printed on the card with this chip, or null when the registry has none (or this is an older server). */
+    fun serialFor(uid: String): String? = serialByUid[normalizeUid(uid)]
 
     /** Why a card that the registry knows must not be used ("lost", "suspended", "retired"), or null. */
     fun blockedStatusFor(uid: String): String? = blockedByUid[normalizeUid(uid)]

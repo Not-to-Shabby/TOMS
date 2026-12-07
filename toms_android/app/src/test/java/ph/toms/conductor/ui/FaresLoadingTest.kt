@@ -288,6 +288,8 @@ class FaresLoadingTest {
         token.value = "dev-1.secret"
         val vm = newVm()
         settle { vm.state.value.configMessage != null }
+        // The card list is a second background load: a tap before it is in is refused as an unknown card (see awaitReady).
+        awaitReady(vm)
 
         assertTrue(vm.state.value.faresLoaded)
         assertEquals("no signal", vm.state.value.configMessage)

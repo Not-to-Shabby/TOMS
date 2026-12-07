@@ -230,6 +230,25 @@ class RetrofitEventUploaderTest {
     }
 
     @Test
+    fun `fetchApprovedCards reads the printed numbers of the cards, and none from an older server`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                .setBody("""{"cards":{"AABBCCDD":"uuid-123","11223344":"uuid-456"},"statuses":{"55667788":"lost"},"serials":{"AABBCCDD":"RP-0001","55667788":"RP-0003"},"count":2}"""),
+        )
+        val config = TestConfigStore(initialUrl = server.url("/").toString())
+        val list = RetrofitEventUploader(config, okHttpClient).fetchApprovedCards().getOrThrow()
+        assertEquals(mapOf("AABBCCDD" to "RP-0001", "55667788" to "RP-0003"), list.serials)
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
+                .setBody("""{"cards":{"AABBCCDD":"uuid-123"},"count":1}"""),
+        )
+        val older = RetrofitEventUploader(config, okHttpClient).fetchApprovedCards().getOrThrow()
+        assertTrue(older.serials.isEmpty())
+        assertEquals(mapOf("AABBCCDD" to "uuid-123"), older.cards)
+    }
+
+    @Test
     fun `fetchApprovedCards copes with an empty list from the server`() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json")
