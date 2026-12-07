@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ph.toms.conductor.domain.ApprovedCards
 import ph.toms.conductor.domain.BILL_PESOS
 import ph.toms.conductor.domain.CalcMode
 import ph.toms.conductor.domain.CalcOp
@@ -72,7 +73,7 @@ fun CollectScreen(
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 items(state.openTrips, key = { it.trip.id }) { open ->
-                    CollectRow(open, focused = open.trip.id == state.focusTripId, nameOf, onPaid, onCalc, onReturn, onClearAlarm, onLost)
+                    CollectRow(open, focused = open.trip.id == state.focusTripId, nameOf, cardNumberLine(state.config.approvedCards, open.trip), onPaid, onCalc, onReturn, onClearAlarm, onLost)
                 }
             }
         }
@@ -84,6 +85,8 @@ private fun CollectRow(
     open: OpenTrip,
     focused: Boolean,
     nameOf: (String?) -> String,
+    /** "Card RP-0042", or null when the phone has no number for the card (see [cardNumberLine]). */
+    cardNumber: String?,
     onPaid: (Trip) -> Unit,
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
@@ -105,6 +108,8 @@ private fun CollectRow(
             StatusChip(words, status)
         }
         Text(partyLabel(open.trip, nameOf), style = MaterialTheme.typography.titleMedium, color = TomsColors.InkSoft)
+        // Which card to take back: the number on the card, so the conductor can find it in the bus. Nothing is shown when there is none.
+        cardNumber?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
             when (open.state) {
                 CardState.ASSIGNED_UNPAID -> {
@@ -121,6 +126,13 @@ private fun CollectRow(
         }
     }
 }
+
+/**
+ * The line that names a card on the Collect list, the way the website's Card Label column does: the number printed on it, then the
+ * registry's label when that says something more ("Card RP-0042 · Front door"). Nothing when the registry has neither.
+ */
+fun cardNumberLine(cards: ApprovedCards, trip: Trip): String? =
+    listOfNotNull(cards.serialFor(trip.nfcUid), cards.labelFor(trip.nfcUid)).takeIf { it.isNotEmpty() }?.joinToString(" \u00B7 ", prefix = "Card ")
 
 @Composable
 fun CalcScreen(

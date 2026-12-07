@@ -301,6 +301,35 @@ class TapResolverTest {
 }
 
 class ApprovedCardsTest {
+    @Test fun `the card number is found however the chip id is written`() {
+        val cards = ApprovedCards(mapOf("04AA11" to "uuid-1"), serials = mapOf("04:aa:11" to "RP-0042"))
+        assertEquals("RP-0042", cards.serialFor("04AA11"))
+        assertEquals("RP-0042", cards.serialFor("04-aa-11"))
+        assertEquals("RP-0042", cards.serialFor("04:AA:11"))
+        assertEquals(null, cards.serialFor("FFFFFFFF"))
+    }
+
+    @Test fun `the card label is found however the chip id is written, trimmed, and none when blank`() {
+        val cards = ApprovedCards(mapOf("04AA11" to "u1"), labels = mapOf("04:aa:11" to " Front door ", "04BB22" to "  "))
+        assertEquals("Front door", cards.labelFor("04-AA-11"))
+        assertEquals(null, cards.labelFor("04BB22"))
+        assertEquals(null, cards.labelFor("FFFFFFFF"))
+        assertEquals(null, ApprovedCards(mapOf("04AA11" to "u1")).labelFor("04AA11"))
+    }
+
+    @Test fun `no numbers means none, as with an older server or a card with no number`() {
+        val cards = ApprovedCards(mapOf("04AA" to "uuid-1"))
+        assertEquals(null, cards.serialFor("04AA"))
+        assertEquals(null, ApprovedCards(mapOf("04AA" to "uuid-1"), serials = mapOf("04AA" to "  ")).serialFor("04AA"))
+    }
+
+    @Test fun `a number is trimmed and the card list itself is unchanged by it`() {
+        val cards = ApprovedCards(mapOf("04AA" to "uuid-1"), serials = mapOf("04AA" to " RP-1 "))
+        assertEquals("RP-1", cards.serialFor("04AA"))
+        assertEquals("uuid-1", cards.cardUuidFor("04AA"))
+        assertEquals(1, cards.size)
+    }
+
     @Test fun `statuses are matched however the chip id is written`() {
         val cards = ApprovedCards(emptyMap(), mapOf("0b:ad:11:11" to "lost"))
         assertEquals("lost", cards.blockedStatusFor("0BAD1111"))

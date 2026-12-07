@@ -843,39 +843,58 @@ export function registerCardRoutes(
 
     if (queryVehicleId) {
       // Return cards assigned to this vehicle OR in the spare unassigned pool (vehicle_id IS NULL)
-      query = `SELECT nfc_uid, card_uuid FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL AND (vehicle_id = $1 OR vehicle_id IS NULL)`;
+      query = `SELECT nfc_uid, card_uuid, serial, label FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL AND (vehicle_id = $1 OR vehicle_id IS NULL)`;
       params = [queryVehicleId];
     } else if (isDevice) {
       // Device with no assigned vehicle only gets spare unassigned cards
-      query = `SELECT nfc_uid, card_uuid FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL AND vehicle_id IS NULL`;
+      query = `SELECT nfc_uid, card_uuid, serial, label FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL AND vehicle_id IS NULL`;
       params = [];
     } else {
-      query = `SELECT nfc_uid, card_uuid FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL`;
+      query = `SELECT nfc_uid, card_uuid, serial, label FROM cards WHERE status = 'active' AND nfc_uid IS NOT NULL`;
       params = [];
     }
 
-    const { rows } = await pool.query<{ nfc_uid: string; card_uuid: string }>(query, params);
+    const { rows } = await pool.query<{ nfc_uid: string; card_uuid: string; serial: string | null; label: string | null }>(query, params);
 
     const map: Record<string, string> = {};
+    // The number printed on the card (cards.serial, set when the card is paired or batch-made), by chip, so the phone can show it.
+    // An extra field: phones that do not know about it keep working on `cards`. Cards with no serial are left out.
+    const serials: Record<string, string> = {};
+    // The card label the registry page shows beside the serial. Like that page, it is only sent when it says something the serial does not:
+    // a batch-made card has label = serial, so none is sent for it. An extra field, like `serials`.
+    const labels: Record<string, string> = {};
+    const addLabel = (r: { nfc_uid: string; serial: string | null; label: string | null }) => {
+      const label = r.label?.trim();
+      if (label && label !== r.serial) labels[r.nfc_uid] = label;
+    };
     for (const r of rows) {
       map[r.nfc_uid] = r.card_uuid;
+      if (r.serial) serials[r.nfc_uid] = r.serial;
+      addLabel(r);
     }
 
     // Cards that exist but must not be used, with the reason, so the phone can say "lost" instead of "unknown".
     // This is an extra field: phones that do not know about it keep working on `cards` as before.
     const statusQuery = queryVehicleId
-      ? `SELECT nfc_uid, status FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL AND (vehicle_id = $1 OR vehicle_id IS NULL)`
+      ? `SELECT nfc_uid, status, serial, label FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL AND (vehicle_id = $1 OR vehicle_id IS NULL)`
       : isDevice
-        ? `SELECT nfc_uid, status FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL AND vehicle_id IS NULL`
-        : `SELECT nfc_uid, status FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL`;
+        ? `SELECT nfc_uid, status, serial, label FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL AND vehicle_id IS NULL`
+        : `SELECT nfc_uid, status, serial, label FROM cards WHERE status IN ('suspended', 'lost', 'retired') AND nfc_uid IS NOT NULL`;
     const statusParams = queryVehicleId ? [queryVehicleId] : [];
-    const blocked = await pool.query<{ nfc_uid: string; status: string }>(statusQuery, statusParams);
+    const blocked = await pool.query<{ nfc_uid: string; status: string; serial: string | null; label: string | null }>(statusQuery, statusParams);
     const statuses: Record<string, string> = {};
-    for (const r of blocked.rows) statuses[r.nfc_uid] = r.status;
+    for (const r of blocked.rows) {
+      statuses[r.nfc_uid] = r.status;
+      // A card taken out of service can still be on the phone's Collect list, so its number and label are kept too.
+      if (r.serial) serials[r.nfc_uid] = r.serial;
+      addLabel(r);
+    }
 
     res.json({
       cards: map,
       statuses,
+      serials,
+      labels,
       count: rows.length,
       vehicle_id: queryVehicleId ?? null,
       timestamp: new Date().toISOString(),

@@ -785,6 +785,104 @@ describe('telling the phone why a card is refused', () => {
   });
 });
 
+describe('telling the phone the number printed on each card', () => {
+  const approved = (token = deviceToken, qs = '') => request(app).get(`/api/cards/approved${qs}`).set('Authorization', `Bearer ${token}`);
+  const nfcOf = async (id: string) => (await pool.query('SELECT nfc_uid FROM cards WHERE card_uuid = $1', [id])).rows[0].nfc_uid as string;
+
+  it('sends each paired card\u2019s serial by chip, next to the card map', async () => {
+    const [a, b] = await cards(2);
+    const res = await approved();
+    expect(res.body.serials).toEqual({ [await nfcOf(a)]: 'BK-1', [await nfcOf(b)]: 'BK-2' });
+    expect(Object.keys(res.body.serials).sort()).toEqual(Object.keys(res.body.cards).sort());
+  });
+
+  it('keeps the other fields exactly as they were', async () => {
+    const [a] = await cards(1);
+    const body = (await approved()).body;
+    expect(body.cards).toEqual({ [await nfcOf(a)]: a });
+    expect(body.statuses).toEqual({});
+    expect(body.count).toBe(1);
+    expect(Object.keys(body).sort()).toEqual(['cards', 'count', 'labels', 'serials', 'statuses', 'timestamp', 'vehicle_id']);
+  });
+
+  it('leaves out a card that has no serial, and sends an empty object when none have one', async () => {
+    await post('/api/cards', { nfc_uid: '04770001' });
+    expect((await approved()).body.serials).toEqual({});
+    const [withSerial] = await cards(1);
+    const { serials } = (await approved()).body;
+    expect(Object.keys(serials)).toEqual([await nfcOf(withSerial)]);
+  });
+
+  it('still sends the number of a card taken out of service, because it can be on the Collect list', async () => {
+    const [id] = await cards(1);
+    await post(`/api/cards/${id}/status`, { status: 'lost', reason: 'x' });
+    const body = (await approved()).body;
+    expect(body.cards).toEqual({});
+    expect(body.serials[await nfcOf(id)]).toBe('BK-1');
+  });
+
+  it('does not send the number of a card that is not paired yet', async () => {
+    await post('/api/cards/batch', { count: 2, prefix: 'WAIT-' });
+    expect((await approved()).body.serials).toEqual({});
+  });
+
+  it('is scoped to the phone\u2019s vehicle plus the spare pool, like the card map', async () => {
+    await pool.query("INSERT INTO vehicles (id, plate_number) VALUES ('BUS-1', 'AAA-111'), ('BUS-2', 'BBB-222')");
+    await post('/api/cards', { nfc_uid: '04220001', serial: 'M-1', vehicle_id: 'BUS-1' });
+    await post('/api/cards', { nfc_uid: '04220002', serial: 'O-1', vehicle_id: 'BUS-2' });
+    await post('/api/cards', { nfc_uid: '04220003', serial: 'S-1' });
+    await pool.query("UPDATE devices SET vehicle_id = 'BUS-1' WHERE device_id = 'dev-1'");
+    expect((await approved()).body.serials).toEqual({ '04220001': 'M-1', '04220003': 'S-1' });
+  });
+
+  it('gives an administrator the whole fleet, and a device no more than its own', async () => {
+    await pool.query("INSERT INTO vehicles (id, plate_number) VALUES ('BUS-1', 'AAA-111'), ('BUS-2', 'BBB-222')");
+    await post('/api/cards', { nfc_uid: '04330001', serial: 'M-1', vehicle_id: 'BUS-1' });
+    await post('/api/cards', { nfc_uid: '04330002', serial: 'O-1', vehicle_id: 'BUS-2' });
+    await pool.query("UPDATE devices SET vehicle_id = 'BUS-1' WHERE device_id = 'dev-1'");
+    // A device cannot ask for another vehicle: the query parameter is ignored for it.
+    expect(Object.keys((await approved(deviceToken, '?vehicle_id=BUS-2')).body.serials)).toEqual(['04330001']);
+    expect(Object.keys((await approved(admin)).body.serials).sort()).toEqual(['04330001', '04330002']);
+  });
+
+  it('sends the label only where it says more than the serial, the way the registry page shows it', async () => {
+    const [same, named] = await cards(2); // batch-style: label is "Card 1", "Card 2"; serial BK-1, BK-2
+    await patch(same, { label: 'BK-1' }); // label equal to the serial: nothing more to say
+    await patch(named, { label: 'Front door' });
+    const { labels } = (await approved()).body;
+    expect(labels).toEqual({ [await nfcOf(named)]: 'Front door' });
+    expect(labels[await nfcOf(same)]).toBeUndefined();
+  });
+
+  it('trims the label, leaves out an empty one, and keeps the other fields as they were', async () => {
+    const [a, b] = await cards(2);
+    await patch(a, { label: '  Back seat  ' });
+    await patch(b, { label: '' });
+    const body = (await approved()).body;
+    expect(body.labels).toEqual({ [await nfcOf(a)]: 'Back seat' });
+    expect(Object.keys(body).sort()).toEqual(['cards', 'count', 'labels', 'serials', 'statuses', 'timestamp', 'vehicle_id']);
+  });
+
+  it('keeps the label of a card taken out of service, and scopes labels like the cards', async () => {
+    await pool.query("INSERT INTO vehicles (id, plate_number) VALUES ('BUS-1', 'AAA-111'), ('BUS-2', 'BBB-222')");
+    await post('/api/cards', { nfc_uid: '04550001', serial: 'M-1', label: 'Mine', vehicle_id: 'BUS-1' });
+    await post('/api/cards', { nfc_uid: '04550002', serial: 'O-1', label: 'Other', vehicle_id: 'BUS-2' });
+    const lost = (await post('/api/cards', { nfc_uid: '04550003', serial: 'S-1', label: 'Spare lost' })).body.card_uuid;
+    await post(`/api/cards/${lost}/status`, { status: 'lost', reason: 'x' });
+    await pool.query("UPDATE devices SET vehicle_id = 'BUS-1' WHERE device_id = 'dev-1'");
+    expect((await approved()).body.labels).toEqual({ '04550001': 'Mine', '04550003': 'Spare lost' });
+  });
+
+  it('keeps the number when the card is edited, re-paired or moved to another vehicle (the serial is fixed once the card exists)', async () => {
+    await pool.query("INSERT INTO vehicles (id, plate_number) VALUES ('BUS-1', 'AAA-111')");
+    await pool.query("UPDATE devices SET vehicle_id = 'BUS-1' WHERE device_id = 'dev-1'"); // the phone is on the vehicle the card moves to
+    const [id] = await cards(1);
+    expect((await patch(id, { label: 'Front seat card', notes: 'taped' })).status).toBe(200);
+    expect((await patch(id, { vehicle_id: 'BUS-1' })).status).toBe(200);
+    expect((await approved()).body.serials[await nfcOf(id)]).toBe('BK-1');
+  });
+});
+
 describe('migration 010', () => {
   it('adds the index that trip lookups use', async () => {
     const { rows } = await pool.query("SELECT 1 FROM pg_indexes WHERE indexname = 'events_card_time_idx'");

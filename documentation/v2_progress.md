@@ -42,6 +42,7 @@ Tests: Android 401 debug unit tests, 0 failures (2026-11-14, branch `v2/android-
    - Unpaid trips and alarms listed first, oldest first.
    - Quick "Paid" and "Calc" buttons.
    - Card tap on Collect tab focuses and highlights that passenger's trip.
+   - Each row names the card the way the website's Card Label column does: the number printed on it, then the registry's label when that says more ("Card RP-0042 · Front door"), so the conductor can find the right one in the bus. The number is `cards.serial` and the label `cards.label`; `GET /api/cards/approved` sends them as extra `serials` and `labels` fields (chip to value, scoped like `cards`, also for cards taken out of service; a label equal to the serial is not sent), the phone keeps it with the card list, and a card with no number, or an older server that sends none, shows no line. Needs the backend deployed for numbers to appear. Not seen on a phone.
    - Returning a paid card frees the card back to available immediately.
 4. **Calc Screen:**
    - Change mode: displays trip fare due, quick bill buttons (₱20, ₱50, ₱100, ₱200, ₱500, ₱1000) or custom keypad amount, and exact change to give back (whole-centavo math).

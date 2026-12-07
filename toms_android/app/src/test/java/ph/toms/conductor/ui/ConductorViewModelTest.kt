@@ -102,10 +102,12 @@ class ConductorViewModelTest {
         /** What the server answers. Null means unreachable, so a test that does not care keeps the built-in test cards. */
         var returnCards: Map<String, String>? = null
         var returnStatuses: Map<String, String> = emptyMap()
+        var returnSerials: Map<String, String> = emptyMap()
+        var returnLabels: Map<String, String> = emptyMap()
         var fail: Boolean = false
         override suspend fun fetchApprovedCards(): Result<ApprovedCardList> {
             val cards = returnCards
-            return if (fail || cards == null) Result.failure(java.io.IOException("offline")) else Result.success(ApprovedCardList(cards, returnStatuses))
+            return if (fail || cards == null) Result.failure(java.io.IOException("offline")) else Result.success(ApprovedCardList(cards, returnStatuses, returnSerials, returnLabels))
         }
     }
 
@@ -754,6 +756,123 @@ class ConductorViewModelTest {
     }
 
     @Test
+    fun `the number printed on a card reaches the phone with the sync and stays through a restart`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1", "AABBCCDD" to "uuid-2")
+        fakeCardSync.returnSerials = mapOf("6FF1AD39" to "RP-0042")
+        syncAndWait { vm.state.value.config.approvedCards.serialFor("6FF1AD39") != null }
+
+        // Found however the reader writes the chip, and none for a card with no number.
+        assertEquals("RP-0042", vm.state.value.config.approvedCards.serialFor("6F:F1:AD:39"))
+        assertEquals(null, vm.state.value.config.approvedCards.serialFor("AABBCCDD"))
+        // Saved, so a phone that starts with no signal still shows it.
+        assertEquals(mapOf("6FF1AD39" to "RP-0042"), repo.loadApprovedCardList()!!.serials)
+    }
+
+    @Test
+    fun `a phone that starts with no signal still shows the numbers it saved`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1")
+        fakeCardSync.returnSerials = mapOf("6FF1AD39" to "RP-0042")
+        syncAndWait { vm.state.value.config.approvedCards.serialFor("6FF1AD39") != null }
+
+        // A second start over the same database, with the server unreachable: the saved list is what it works from.
+        fakeCardSync.fail = true
+        val restarted = ConductorViewModel(
+            repo, location, feedback, settings, deviceConfig, fakeCardSync,
+            ConfigRefresher(repo, configSync), fakeRmLink, fakeShiftService, fakeStatusReporter,
+            RealRmReadIntake(repo, db, fakeRmLink), FakeRmKeyEnrolment(), InitialConfig(TestConfig.config),
+        )
+        waitUntil { restarted.state.value.config.approvedCards.serialFor("6FF1AD39") != null }
+        assertEquals("RP-0042", restarted.state.value.config.approvedCards.serialFor("6F:F1:AD:39"))
+    }
+
+    @Test
+    fun `the Collect row has the card's number once the card is on the list`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1")
+        fakeCardSync.returnSerials = mapOf("6FF1AD39" to "RP-0042")
+        syncAndWait { vm.state.value.config.approvedCards.serialFor("6FF1AD39") != null }
+        vm.onCardRead(read("6F:F1:AD:39", 10_000L))
+        advanceUntilIdle()
+
+        val open = vm.state.value.openTrips.single()
+        // The very function the Collect row calls, so a change to what the row shows fails here.
+        assertEquals("Card RP-0042", ph.toms.conductor.ui.cardNumberLine(vm.state.value.config.approvedCards, open.trip))
+    }
+
+    @Test
+    fun `the Collect row names the card by number and label, the way the website's Card Label column does`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1")
+        fakeCardSync.returnSerials = mapOf("6FF1AD39" to "RP-0042")
+        fakeCardSync.returnLabels = mapOf("6FF1AD39" to "Front door")
+        syncAndWait { vm.state.value.config.approvedCards.labelFor("6FF1AD39") != null }
+        vm.onCardRead(read("6F:F1:AD:39", 10_000L))
+        advanceUntilIdle()
+
+        val trip = vm.state.value.openTrips.single().trip
+        assertEquals("Card RP-0042 \u00B7 Front door", ph.toms.conductor.ui.cardNumberLine(vm.state.value.config.approvedCards, trip))
+        assertEquals(mapOf("6FF1AD39" to "Front door"), repo.loadApprovedCardList()!!.labels)
+    }
+
+    @Test
+    fun `a label alone still names the card, and a number alone shows just the number`() = runTest {
+        advanceUntilIdle()
+        vm.onCardRead(read("6F:F1:AD:39", 10_000L))
+        advanceUntilIdle()
+        val trip = vm.state.value.openTrips.single().trip
+        fun line(serials: Map<String, String>, labels: Map<String, String>) =
+            ph.toms.conductor.ui.cardNumberLine(ph.toms.conductor.domain.ApprovedCards(emptyMap(), emptyMap(), serials, labels), trip)
+        assertEquals("Card Front door", line(emptyMap(), mapOf("6FF1AD39" to "Front door")))
+        assertEquals("Card RP-0042", line(mapOf("6FF1AD39" to "RP-0042"), emptyMap()))
+        assertEquals(null, line(emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun `a phone that starts with no signal still shows the labels it saved, and an older save loads with none`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1")
+        fakeCardSync.returnLabels = mapOf("6FF1AD39" to "Front door")
+        syncAndWait { vm.state.value.config.approvedCards.labelFor("6FF1AD39") != null }
+        fakeCardSync.fail = true
+        val restarted = ConductorViewModel(
+            repo, location, feedback, settings, deviceConfig, fakeCardSync,
+            ConfigRefresher(repo, configSync), fakeRmLink, fakeShiftService, fakeStatusReporter,
+            RealRmReadIntake(repo, db, fakeRmLink), FakeRmKeyEnrolment(), InitialConfig(TestConfig.config),
+        )
+        waitUntil { restarted.state.value.config.approvedCards.labelFor("6FF1AD39") != null }
+        assertEquals("Front door", restarted.state.value.config.approvedCards.labelFor("6F:F1:AD:39"))
+
+        db.config().put(ph.toms.conductor.data.db.ConfigCacheEntity(key = "approved_card_labels", version = 1, json = "not json", fetchedAtMillis = 0))
+        assertTrue(repo.loadApprovedCardList()!!.labels.isEmpty())
+    }
+
+    @Test
+    fun `a card with no number gets no line on the Collect row`() = runTest {
+        advanceUntilIdle()
+        vm.onCardRead(read("6F:F1:AD:39", 10_000L))
+        advanceUntilIdle()
+        assertEquals(null, ph.toms.conductor.ui.cardNumberLine(vm.state.value.config.approvedCards, vm.state.value.openTrips.single().trip))
+    }
+
+    @Test
+    fun `a card taken out of service keeps its number, so it is still named on the Collect list`() = runTest {
+        advanceUntilIdle()
+        fakeCardSync.returnCards = mapOf("6FF1AD39" to "00000000-0000-4000-8000-00000000f1a1")
+        fakeCardSync.returnSerials = mapOf("6FF1AD39" to "RP-0042")
+        syncAndWait { vm.state.value.config.approvedCards.serialFor("6FF1AD39") != null }
+        vm.onCardRead(read("6F:F1:AD:39", 10_000L))
+        advanceUntilIdle()
+
+        fakeCardSync.returnCards = emptyMap()
+        fakeCardSync.returnStatuses = mapOf("6FF1AD39" to "lost")
+        syncAndWait { vm.state.value.config.approvedCards.cardUuidFor("6FF1AD39") == null }
+
+        assertEquals("Card RP-0042", ph.toms.conductor.ui.cardNumberLine(vm.state.value.config.approvedCards, vm.state.value.openTrips.single().trip))
+    }
+
+    @Test
     fun `an empty list from the server clears the saved cards, so a card taken out of service stops working`() = runTest {
         advanceUntilIdle()
         fakeCardSync.returnCards = mapOf("99998888" to "custom-uuid-99")
@@ -789,6 +908,19 @@ class ConductorViewModelTest {
         val loaded = repo.loadApprovedCardList()!!
         assertEquals(mapOf("AA" to "u1"), loaded.cards)
         assertEquals(mapOf("BB" to "lost"), loaded.statuses)
+    }
+
+    @Test
+    fun `the saved card numbers survive being saved and loaded, and an older save loads with none`() = runTest {
+        repo.saveApprovedCardList(ApprovedCardList(mapOf("AA" to "u1"), mapOf("BB" to "lost"), mapOf("AA" to "RP-1", "BB" to "RP-2")))
+        val loaded = repo.loadApprovedCardList()!!
+        assertEquals(mapOf("AA" to "RP-1", "BB" to "RP-2"), loaded.serials)
+        assertEquals(mapOf("AA" to "u1"), loaded.cards)
+
+        // A list saved before card numbers existed has no numbers key at all.
+        db.config().put(ph.toms.conductor.data.db.ConfigCacheEntity(key = "approved_card_serials", version = 1, json = "not json", fetchedAtMillis = 0))
+        assertTrue(repo.loadApprovedCardList()!!.serials.isEmpty())
+        assertEquals(mapOf("AA" to "u1"), repo.loadApprovedCardList()!!.cards)
     }
 
     @Test
