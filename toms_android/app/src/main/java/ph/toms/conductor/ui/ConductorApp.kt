@@ -150,7 +150,7 @@ fun ConductorApp(
     if (askBattery) {
         AlertDialog(
             onDismissRequest = { askBattery = false },
-            title = { Text("Allow background running?") },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Allow background running?") },
             text = {
                 Text(
                     "Android stops apps to save battery. Allowing TOMS to run in the background keeps GPS " +

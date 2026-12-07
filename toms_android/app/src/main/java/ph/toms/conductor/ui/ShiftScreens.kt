@@ -52,6 +52,7 @@ fun EndShiftDialog(
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
         title = {
+            ph.toms.conductor.reader.ReaderKeyGuard()
             Text(
                 when {
                     forPreviousShift -> "Earlier shift still open"
@@ -102,7 +103,7 @@ fun EndShiftDialog(
 fun ShiftEndedDialog(summary: ShiftSummary, config: TomsConfig, continues: Boolean, onOk: () -> Unit) {
     AlertDialog(
         onDismissRequest = onOk,
-        title = { Text("Shift ended") },
+        title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Shift ended") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Collected", style = MaterialTheme.typography.bodyLarge, color = TomsColors.InkSoft)
