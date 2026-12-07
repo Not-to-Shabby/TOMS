@@ -246,10 +246,10 @@ export default function DashboardHome() {
         ))}
       </dl>
 
-      {/* Two columns that always fill the page, whatever the fleet size: what is happening (vehicles, then the
-          feed) on the left, where (the map) on the right. On a narrow screen they stack. */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, flex: 1, minHeight: 0 }}>
-        <div style={{ flex: '3 1 480px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Two columns that fill the page and never grow past it: what is happening (vehicles, then the feed, which
+          scrolls inside its own panel) on the left, where (the map) on the right. On a narrow screen they stack. */}
+      <div className="fleet-board">
+        <div className="fleet-left">
           <section aria-labelledby="vehicles-heading" className="glass-panel fleet-list" style={{ flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
             <h3 id="vehicles-heading" style={{ fontSize: 14, fontWeight: 600, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
               Vehicles
@@ -300,7 +300,7 @@ export default function DashboardHome() {
             )}
             {!loaded && !loadError && <p style={{ padding: '24px 16px', color: 'var(--text-secondary)' }}>Loading…</p>}
           </section>
-          <section aria-labelledby="feed-heading" className="glass-panel" style={{ flex: 1, minHeight: 200, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <section aria-labelledby="feed-heading" className="glass-panel fleet-feed">
             <h3 id="feed-heading" style={{ fontSize: 14, fontWeight: 600, padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
               Live feed
             </h3>
@@ -327,7 +327,7 @@ export default function DashboardHome() {
           </section>
         </div>
 
-        <section aria-label="Map of running vehicles" className="glass-panel" style={{ flex: '2 1 320px', minWidth: 0, minHeight: 320, overflow: 'hidden', position: 'relative', padding: 0 }}>
+        <section aria-label="Map of running vehicles" className="glass-panel fleet-map">
           <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
           {!anyPosition && (
             <div style={{ position: 'absolute', inset: 'auto 0 12px 0', textAlign: 'center', fontSize: 13, color: 'var(--text-secondary)', pointerEvents: 'none' }}>
