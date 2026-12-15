@@ -50,7 +50,7 @@ Characteristics share the 128-bit base UUID `544F4D53-5245-5455-524E-414348494Ex
 | `0x0B` | `sim_card` | `WRITE` | Encrypted Write | Phone → RM | Simulates card tap (rejected if `DEV_MODE=n`) |
 | `0x0C` | `ota_control` | `WRITE`, `NOTIFY` | Encrypted Write / CCCD | Phone ↔ RM | BLE OTA firmware update handshake (`START`/`FINISH`) |
 | `0x0D` | `ota_data` | `WRITE_NO_RESP` | Encrypted Write | Phone → RM | High-speed binary chunk streaming (up to 240B) |
-| `0x0E` | `diag` | `WRITE`, `WRITE_NO_RESP`, `NOTIFY` | Encrypted Write / CCCD | Phone ↔ RM | Hardware test triggers (buzzer, display, PN532 ping) |
+| `0x0E` | `diag` | `WRITE`, `WRITE_NO_RESP`, `NOTIFY` | Encrypted Write / CCCD | Phone ↔ RM | Hardware test triggers (buzzer, display, PN532 ping), power monitor (section 9) |
 | `0x0F` | `auth_token` | `WRITE`, `NOTIFY` | Encrypted Write / CCCD | Phone ↔ RM | Conductor shift authorization token verification |
 
 ---
@@ -585,3 +585,65 @@ Rules, all in `toms/bondclr.h` and tested on the host:
   because the key was kept: no new `06` and no `08` are needed. A phone that never held the key still
   cannot get one through `06` (the key exists), it needs `08` signed under the current key.
 * Stored reads in the flash log are still there and are offered again after the next connection.
+
+
+---
+
+## 9. Power monitor: diag `09` (optional INA219, read-only)
+
+Only in a build with `CONFIG_TOMS_INA219` (the dev-mode build; the product build does not have it). Wiring, ranges,
+constants and bench steps: `firmware/BATTERY_MONITOR.md`. **Nothing here changes the heartbeat or `card_read`.**
+
+### 9.1 Who may ask
+
+`09` is a read-only bench command and follows the same rule as `01`-`04`: it needs an open diagnostic session
+(`00`), the machine's local diagnostic mode (button held 3 s), or a dev build. It is **not** link-gated by itself
+(the session it needs was); `toms_authz_needs_link(0x09)` is false, and opcodes above `09` fall into the same
+"needs a session" rule rather than being open. It carries **no signature** in either direction: the reply holds
+voltage, current and counters only, never a key, a bond or any card data, so reading it needs nothing a passive
+listener of the already-encrypted link would not see; an app that is not allowed gets nothing (below).
+
+A refused `09` (no session) is answered with the bench commands' refusal `[0x89, 0x00, 0x00, 0xFF]`, four bytes with
+byte 3 = `0xFF`; the app treats that as "refused". A build **without** `CONFIG_TOMS_INA219` does not know `09`: the
+command reaches the generic bench path, which does nothing and answers the generic acknowledgement
+`[0x89, 0x09, 0x00, 0x00]` (four bytes, `0x80 | cmd`, the argument echoed). That reply carries no numbers, and the
+app shows it as "the machine sent a reply this app does not understand" until a build with the monitor is flashed.
+
+### 9.2 Request
+
+```
+[0]  0x09      command
+[1]  0x00      argument (ignored)
+```
+Written to the diag characteristic like every other diag command (`0E`).
+
+### 9.3 Reply (notified on `0E`), 19 bytes, all little-endian
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | op | `0x89` (`0x80 | 0x09`, the pattern of the other diag replies) |
+| 1 | 1 | status | 0 not fitted, 1 ok, 2 read error, 3 held in power-down (bench setting) |
+| 2 | 1 | flags | bit 0 = charging; always 0 unless status is 1; other bits 0 |
+| 3 | 2 | bus voltage | uint16, millivolts (4 mV steps), measured at the module side of the shunt |
+| 5 | 2 | current | int16, units of **0.1 mA**, saturates at +-32767. Current into the cell (charging) is **negative** (sign convention unverified until the bench check) |
+| 7 | 2 | min | int16, 0.1 mA, over the last 60 samples |
+| 9 | 2 | max | int16, 0.1 mA, over the last 60 samples |
+| 11 | 2 | average | int16, 0.1 mA, over the last 60 samples |
+| 13 | 4 | charge counter | int32, micro-amp-hours since boot, signed, saturates at +-2147483647. Drifts. Resets at power-up |
+| 17 | 2 | samples | uint16, good samples since boot, saturates at 65535 |
+
+When the status is not 1, the numbers are whatever the last good sample left (zeros if there never was one); an
+app must show the status in words, not these numbers. The app in `toms_android/ota` does that.
+
+Worked example (status ok, charging, 3984 mV, -123.4 mA, min -200.0, max 50.0, avg -70.0, -45000 uAh, 4242 samples):
+
+```
+89 01 01 90 0F 2E FB 30 F8 F4 01 44 FD 38 50 FF FF 92 10
+```
+The same 19 bytes are asserted in `lib/toms_core/test/test_ina.c` (firmware) and `PowerReadingTest.kt` (app).
+
+### 9.4 Older apps
+
+The diagnostic app that existed before this change parses every diag notify with `parseDiagEvent`; an `0x89` reply
+falls into its generic branch and shows as `diag ack: cmd=0x09 arg=0x..`. It does not crash and does not
+change any state. It never sends `09`, so it never gets the reply.
