@@ -50,6 +50,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.Check
@@ -214,10 +215,10 @@ class MainActivity : ComponentActivity() {
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                if (s.selectedTab == 0) {
-                    OtaSection(s, vm, askPermissions, pickFile, permissions)
-                } else {
-                    DiagnosticsSection(s, vm, askPermissions, permissions)
+                when (s.selectedTab) {
+                    0 -> OtaSection(s, vm, askPermissions, pickFile, permissions)
+                    2 -> PowerSection(s, vm)
+                    else -> DiagnosticsSection(s, vm, askPermissions, permissions)
                 }
             }
 
@@ -369,7 +370,7 @@ class MainActivity : ComponentActivity() {
                         fontSize = 13.sp
                     )
                 }
-            } else if (machine != null && s.selectedTab == 1) {
+            } else if (machine != null && (s.selectedTab == 1 || s.selectedTab == 2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -480,7 +481,7 @@ class MainActivity : ComponentActivity() {
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val tabs = listOf("OTA Update", "Diagnostic Tools")
+            val tabs = listOf("OTA Update", "Diagnostic Tools", "Power")
             tabs.forEachIndexed { index, title ->
                 val isSelected = selectedTab == index
                 Box(
@@ -497,7 +498,11 @@ class MainActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = if (index == 0) Icons.Rounded.SystemUpdate else Icons.Rounded.Sensors,
+                            imageVector = when (index) {
+                                0 -> Icons.Rounded.SystemUpdate
+                                1 -> Icons.Rounded.Sensors
+                                else -> Icons.Rounded.BatteryChargingFull
+                            },
                             contentDescription = null,
                             tint = if (isSelected) CupertinoBlue else CupertinoSlate,
                             modifier = Modifier.size(16.dp)

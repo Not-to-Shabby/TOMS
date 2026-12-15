@@ -257,6 +257,12 @@ class BleTransport private constructor(
         writeChar(c, Ota.diagCmdFrame(cmd, arg), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
     }
 
+    /** Asks the machine for its power reading (read-only diag command 09). */
+    suspend fun writePowerRequest(): Boolean = ops.withLock {
+        val c = diagChar ?: return@withLock false
+        writeChar(c, PowerReading.requestFrame(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+    }
+
     suspend fun writeDiagUnlock(): Boolean = ops.withLock {
         val c = diagChar ?: return@withLock false
         writeChar(c, Ota.diagUnlockFrame(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
