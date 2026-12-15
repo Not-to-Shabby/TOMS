@@ -40,6 +40,33 @@ config TOMS_AUTH_LEVEL
 		Secure Connections Only mode is on (CONFIG_BT_SMP_SC_ONLY), which is why the default
 		follows it. A link that is only encrypted (level 2, Just Works) never passes.
 
+config TOMS_INA219
+	bool "INA219 power monitor (bench and field measuring tool)"
+	default n
+	depends on I2C
+	help
+		Samples an optional INA219 (0.1 ohm shunt, address 0x40) at 1 Hz in a low-priority thread and
+		answers the read-only diag command 09. Off in the product build, on in prj_dev.conf. With it
+		off nothing of this is compiled: the image is the same as one built before the option existed.
+		The part may be missing or fail: the Return Machine carries on, see firmware/BATTERY_MONITOR.md.
+
+config TOMS_INA219_CONSOLE
+	bool "Print one plain-text power line per second on the console"
+	default y
+	depends on TOMS_INA219
+	help
+		"INA ok mv=3984 i=-123.4mA chg=1 min=... max=... avg=... q=...uAh n=..." for a serial monitor.
+		Numbers and fixed words only; never a card UID, bond or key.
+
+config TOMS_INA219_POWER_DOWN
+	bool "Hold the INA219 in power-down (bench step: measure its own draw)"
+	default n
+	depends on TOMS_INA219
+	help
+		Writes MODE = 000 so the chip draws its power-down current (datasheet: 6 uA typical, 15 uA max)
+		instead of 0.7 mA typical, 1 mA max, and does not sample. Compare the battery current with this
+		on and off to get the INA219's own contribution to a reading.
+
 config TOMS_PAID_TIMEOUT_MS
 	int "Paid-check timeout in milliseconds (brief allows 1000-2000)"
 	default 1500

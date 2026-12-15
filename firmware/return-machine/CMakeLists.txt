@@ -37,6 +37,13 @@ target_sources(app PRIVATE
   ${TOMS_CORE}/src/wire.c
 )
 
+if(CONFIG_TOMS_INA219)
+  target_sources(app PRIVATE
+    src/power_mon.c
+    ${TOMS_CORE}/src/ina219.c
+  )
+endif()
+
 target_include_directories(app PRIVATE
   src
   ${TOMS_CORE}/include
