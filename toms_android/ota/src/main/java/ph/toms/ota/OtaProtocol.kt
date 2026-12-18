@@ -125,6 +125,7 @@ object Ota {
                 val verMinor = if (b.size >= 5) b[4].toInt() and 0xFF else 0
                 DiagEvent.NfcHealth(isOnline = (status == 0), versionStr = "IC 0x%02X v%d.%d".format(ic, verMajor, verMinor))
             }
+            PowerReading.OP_REPLY -> PowerReading.parse(b)?.let { DiagEvent.Power(it) } ?: DiagEvent.Unknown(b)
             else -> {
                 val arg = if (b.size >= 2) b[1].toInt() and 0xFF else 0
                 DiagEvent.Ack(op and 0x7F, arg)
@@ -227,6 +228,7 @@ sealed interface DiagEvent {
     data class ButtonPress(val count: Int) : DiagEvent
     data class NfcHealth(val isOnline: Boolean, val versionStr: String) : DiagEvent
     data class Ack(val cmd: Int, val arg: Int) : DiagEvent
+    data class Power(val reading: PowerReading) : DiagEvent
     data class Unknown(val raw: ByteArray) : DiagEvent
 }
 

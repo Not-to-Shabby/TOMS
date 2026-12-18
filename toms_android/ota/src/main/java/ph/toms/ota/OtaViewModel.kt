@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 
 enum class Phase { IDLE, SCANNING, UPLOADING, DONE, FAILED }
 
+/** How often the Power view asks the machine. UNMEASURED; the machine itself samples at 1 Hz. */
+const val POWER_POLL_MS = 1000L
+
 data class CardTapRecord(
     val uid: String,
     val len: Int,
@@ -26,7 +29,7 @@ data class CardTapRecord(
 )
 
 data class OtaUiState(
-    val selectedTab: Int = 0, // 0 = OTA Update, 1 = Diagnostic Tools
+    val selectedTab: Int = 0, // 0 = OTA Update, 1 = Diagnostic Tools, 2 = Power
     val phase: Phase = Phase.IDLE,
     val machines: List<FoundMachine> = emptyList(),
     val selected: FoundMachine? = null,
@@ -63,6 +66,12 @@ data class OtaUiState(
     val buttonPressCount: Int = 0,
     val buttonLastTime: String? = null,
     val screenBacklight: Boolean = true,
+
+    // Power view (optional INA219 on the machine)
+    val power: PowerReading? = null,
+    val powerLogging: Boolean = false,
+    val powerLogRows: Int = 0,
+    val powerLogMessage: String? = null,
 ) {
     val canStart: Boolean get() = image != null && selected != null && phase != Phase.UPLOADING && phase != Phase.SCANNING
 }
@@ -385,6 +394,7 @@ class OtaViewModel(app: Application) : AndroidViewModel(app) {
                                     )
                                 }
                             }
+                            is DiagEvent.Power -> onPower(ev.reading)
                             is DiagEvent.Ack -> say("diag ack: cmd=0x%02X arg=0x%02X".format(ev.cmd, ev.arg))
                             is DiagEvent.Unknown -> Unit
                         }
@@ -431,6 +441,66 @@ class OtaViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(isDiagConnected = false, diagStatus = "Failed: ${e.message}") }
             }
         }
+    }
+
+    // ── Power view ──────────────────────────────────────────────────────────────────────────────────
+    private var powerJob: Job? = null
+    private var powerCsv: PowerCsv? = null
+
+    /** Polls the machine once a second while the Power view is on screen and the diagnostics are connected. */
+    fun startPowerPolling() {
+        if (powerJob?.isActive == true) return
+        powerJob = viewModelScope.launch {
+            while (true) {
+                val t = diagTransport
+                if (t != null) {
+                    if (!t.writePowerRequest()) say("power: could not ask the machine (not connected?)")
+                }
+                delay(POWER_POLL_MS)
+            }
+        }
+    }
+
+    fun stopPowerPolling() {
+        powerJob?.cancel()
+        powerJob = null
+    }
+
+    private fun onPower(r: PowerReading) {
+        _state.update { it.copy(power = r) }
+        val csv = powerCsv ?: return
+        if (csv.add(System.currentTimeMillis(), r)) {
+            _state.update { it.copy(powerLogRows = csv.rows) }
+        }
+    }
+
+    /** Starts a log. The file is written on [stopPowerLog]; nothing is on disk until then. */
+    fun startPowerLog() {
+        powerCsv = PowerCsv()
+        _state.update { it.copy(powerLogging = true, powerLogRows = 0, powerLogMessage = null) }
+        say("power: logging started")
+    }
+
+    /** Stops the log and saves it as Download/toms_power_<time>.csv through MediaStore, so the owner can open it. */
+    fun stopPowerLog() {
+        val csv = powerCsv
+        powerCsv = null
+        _state.update { it.copy(powerLogging = false) }
+        if (csv == null) return
+        if (csv.rows == 0) {
+            _state.update { it.copy(powerLogMessage = "Nothing to save: no readings with data came in.") }
+            say("power: log stopped, no rows")
+            return
+        }
+        val name = "toms_power_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".csv"
+        val msg = try {
+            PowerLogFile.save(getApplication(), name, csv.text())
+            "Saved ${csv.rows} rows to Download/$name"
+        } catch (e: Exception) {
+            "Could not save the log: ${e.message}"
+        }
+        _state.update { it.copy(powerLogMessage = msg) }
+        say("power: $msg")
     }
 
     fun clearAlarm() {
