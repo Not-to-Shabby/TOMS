@@ -14,6 +14,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "button.h"
 #include "display_test.h"
 #include "pn532.h"
+#include "power_mon.h"
 #include "battery.h"
 #include "readstore.h"
 #include "reset_reason.h"
@@ -548,6 +549,11 @@ int main(void)
 	k_thread_create(&sim_thread, sim_stack, K_THREAD_STACK_SIZEOF(sim_stack), sim_loop, NULL,
 			NULL, NULL, NFC_PRIO, 0, K_NO_WAIT);
 #endif
+
+	/* Optional INA219 monitor: its own low-priority thread; a missing part never blocks the boot. */
+	if (power_mon_start() != 0) {
+		LOG_WRN("power monitor not started");
+	}
 
 	int trial_rc = trial_start();
 

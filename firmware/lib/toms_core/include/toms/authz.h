@@ -8,6 +8,7 @@
  *   06   store the signing key         required    -                            -
  *   07   choose the message layout     required    -                            -
  *   08   replace the signing key       required    signed under the current key (checked by the keyring)
+ *   09   power monitor (read-only)     -           -                            session, local mode or dev
  *
  * "required" = the link must be authenticated (CONFIG_TOMS_AUTH_LEVEL, 4 where Secure Connections
  * only is on, else 3). CONFIG_TOMS_DEV_MODE builds skip the link check and accept an unsigned 05.
@@ -32,6 +33,7 @@
 #define TOMS_DIAG_PROVISION 0x06u
 #define TOMS_DIAG_WIRE 0x07u
 #define TOMS_DIAG_KEY_REPLACE 0x08u
+#define TOMS_DIAG_POWER 0x09u /* read-only: INA219 numbers only; a bench command, like 04 */
 
 /* The characteristic suffix the signature covers for every diag value. */
 #define TOMS_DIAG_SUFFIX 0x0Eu

@@ -1,0 +1,11 @@
+description: |
+  INA219 current monitor on the Return Machine's I2C bus (TOMS firmware, optional bench tool).
+
+  This is deliberately NOT "ti,ina219": that compatible makes Zephyr's in-tree sensor driver bind to the
+  node, and that driver writes a calibration value ten times too small for the same inputs (its constant
+  4096000 should be 40960000; checked against the datasheet's own worked example, see
+  firmware/BATTERY_MONITOR.md). The firmware drives the part itself (src/power_mon.c, toms_core/ina219.c).
+
+compatible: "toms,ina219-shunt"
+
+include: i2c-device.yaml

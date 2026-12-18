@@ -4,6 +4,7 @@
 #include "buzzer.h"
 #include "display_test.h"
 #include "pn532.h"
+#include "power_mon.h"
 #include "readstore.h"
 #include "trial.h"
 
@@ -714,6 +715,20 @@ static int handle_diag(const uint8_t *data, uint16_t len)
 	case 0x03: /* Screen test: toggle backlight */
 		display_test_backlight_toggle();
 		break;
+#if defined(CONFIG_TOMS_INA219)
+	case TOMS_DIAG_POWER: { /* power monitor: read-only, numbers only (no key, bond or card data) */
+		struct toms_ina_snap sn;
+		uint8_t reply[TOMS_INA_REPLY_LEN];
+
+		power_mon_snapshot(&sn);
+		int n = toms_ina_encode_reply(reply, sizeof(reply), &sn);
+
+		if (n > 0) {
+			(void)NOTIFY(0x0E, diag_notify, reply, (size_t)n);
+		}
+		return 0;
+	}
+#endif
 	case 0x04: { /* NFC health test */
 		uint8_t ver[4] = {0};
 		int nfc_rc = pn532_get_firmware_version(ver);

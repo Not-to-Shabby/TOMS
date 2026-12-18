@@ -150,6 +150,29 @@ static void test_authz_link_level(void)
 
 static void test_authz_bench(void)
 {
+	/* 09 (power monitor, read-only) follows the bench pattern of 04: it is not link-gated by itself (the
+	 * session that unlocks it was), and it needs a session, the machine's local diagnostic mode or a dev
+	 * build. Any opcode above it is treated the same way, never as an open command. */
+	CHECK(!toms_authz_needs_link(TOMS_DIAG_POWER));
+	for (uint8_t c = 9; c <= 12; c++) {
+		struct toms_authz_in in = base(c);
+
+		CHECK(toms_authz_diag(&in) == TOMS_AUTHZ_DENY_NO_SESSION);
+		in.session_open = true;
+		CHECK(toms_authz_diag(&in) == TOMS_AUTHZ_ALLOW);
+		in.session_open = false;
+		in.local_diag_mode = true;
+		CHECK(toms_authz_diag(&in) == TOMS_AUTHZ_ALLOW);
+		in.local_diag_mode = false;
+		in.dev_mode = true;
+		CHECK(toms_authz_diag(&in) == TOMS_AUTHZ_ALLOW);
+	}
+	/* a key and a bonded phone do not open 09 by themselves: it still needs the session */
+	struct toms_authz_in k = base(TOMS_DIAG_POWER);
+
+	k.key_present = true;
+	k.bonded = true;
+	CHECK(toms_authz_diag(&k) == TOMS_AUTHZ_DENY_NO_SESSION);
 	for (uint8_t c = 1; c <= 4; c++) {
 		struct toms_authz_in in = base(c);
 

@@ -100,6 +100,15 @@
 		reg = <0x24>;
 		irq-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
 	};
+
+	/* Optional INA219 current sensor (0.1 ohm shunt, A0 = A1 = GND -> 0x40) in series on the cell's plus
+	 * lead; it shares SDA GPIO2 / SCL GPIO7 with the PN532. The node exists in every build so the
+	 * overlay needs no per-build variant, and it costs nothing when CONFIG_TOMS_INA219 is off: no driver
+	 * binds to "toms,ina219-shunt", so no code and no data is generated for it. */
+	ina219: ina219@40 {
+		compatible = "toms,ina219-shunt";
+		reg = <0x40>;
+	};
 };
 
 &spi3 {
