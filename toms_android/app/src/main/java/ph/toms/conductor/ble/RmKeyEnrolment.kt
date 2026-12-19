@@ -183,8 +183,8 @@ class RealRmKeyEnrolment @Inject constructor(
             )
         RmProvisionResult.REFUSED ->
             RmKeyStatus(
-                "The Return Machine refused the new key. Check that this phone is paired with it securely (hold its button while " +
-                    "switching it on, then pair again), and try again.",
+                "The Return Machine refused the new key. Check that this phone is paired with it securely (open its pairing " +
+                    "window: ${RmPairingTracker.OPEN_WINDOW_STEPS} Then pair again), and try again.",
                 RmKeyStatus.Severity.BAD,
             )
         RmProvisionResult.NO_REPLY ->

@@ -60,6 +60,7 @@ class RmStaleBondTest {
         assertTrue(notice.text, notice.text.contains("has forgotten this phone"))
         assertTrue(notice.text, notice.text.contains("Forget old pairing"))
         assertTrue(notice.text, notice.text.contains("60 seconds"))
+        assertTrue(notice.text, notice.text.contains(RmPairingTracker.OPEN_WINDOW_STEPS))
     }
 
     @Test
@@ -185,6 +186,7 @@ class RmStaleBondTest {
         assertEquals(RmKeyStatus.Severity.WARN, notice.severity)
         assertTrue(notice.text, notice.text.contains("old pairing was removed"))
         assertTrue(notice.text, notice.text.contains("compare the number"))
+        assertTrue(notice.text, notice.text.contains(RmPairingTracker.OPEN_WINDOW_STEPS))
     }
 
     @Test

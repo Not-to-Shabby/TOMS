@@ -248,13 +248,13 @@ class RmSecurityTest {
             t.onPairingRequest(variant)
             assertEquals(RmPairingTracker.Phase.WEAK, t.phase)
             val text = n.seen.last()!!.text
-            assertTrue(text, text.contains("hold its button") && text.contains("60 seconds"))
+            assertTrue(text, text.contains(RmPairingTracker.OPEN_WINDOW_STEPS) && text.contains("60 seconds"))
             assertEquals(RmKeyStatus.Severity.BAD, n.seen.last()!!.severity)
         }
     }
 
     @Test
-    fun `a pairing that ends with no bond says the machine did not accept it, and names the button`() {
+    fun `a pairing that ends with no bond says the machine did not accept it, and gives both ways to open its window`() {
         val n = Notices()
         val t = tracker(n)
         t.onConnected(bonded = false)
@@ -263,7 +263,7 @@ class RmSecurityTest {
         t.onBondChanged(RmPairingTracker.BOND_BONDING, RmPairingTracker.BOND_NONE)
         assertEquals(RmPairingTracker.Phase.REFUSED, t.phase)
         val text = n.seen.last()!!.text
-        assertTrue(text, text.contains("did not accept pairing") && text.contains("hold its button"))
+        assertTrue(text, text.contains("did not accept pairing") && text.contains(RmPairingTracker.OPEN_WINDOW_STEPS))
         assertFalse("it does not claim to know why", text.contains("window is closed"))
     }
 
@@ -546,6 +546,7 @@ class RmSecurityTest {
 
         assertTrue(texts[0], texts[0].contains("could not save the new key"))
         assertTrue(texts[1], texts[1].contains("refused the new key"))
+        assertTrue("the refusal gives both ways to open the pairing window: " + texts[1], texts[1].contains(RmPairingTracker.OPEN_WINDOW_STEPS))
         for (t in texts) listOf("0x", "diag", "88", "status", "HMAC", "08").forEach { assertFalse("$t mentions $it", t.contains(it)) }
     }
 

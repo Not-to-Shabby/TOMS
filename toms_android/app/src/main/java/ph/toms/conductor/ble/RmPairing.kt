@@ -4,7 +4,8 @@ package ph.toms.conductor.ble
  * What the phone can know about how it is paired with the Return Machine, and what to tell the conductor
  * (firmware/PROTOCOL.md sections 8.1, 8.6 and 8.7).
  *
- * The machine only pairs while its pairing window is open (button held at power-up, 60 s), only for one bond, and only
+ * The machine only pairs while its pairing window is open (60 s; opened by holding its button for 6 seconds on a running machine,
+ * or by holding it while switching the machine on: firmware/PROTOCOL.md 8.1), only for one bond, and only
  * with an authenticated pairing (numeric comparison or a passkey; Just Works is refused). Android's public API does not let an app
  * choose the pairing method, and cannot ask for a pairing level: the phone announces its own input and display ability and the
  * system picks. What the app can do, and this class does, is watch what happened and say so in plain words:
@@ -12,13 +13,17 @@ package ph.toms.conductor.ble
  *  - the pairing request's variant: numeric comparison (2) or a passkey (1, 4) is an authenticated pairing; anything else is not,
  *    and the machine will not accept it, so the conductor is told to pair again the right way;
  *  - a pairing that ends without a bond: the machine most likely refused it because its window was closed (the same end is seen
- *    when a person cancels, or the numbers did not match, so the text says "did not accept", not "window closed");
+ *    when a person cancels, or the numbers did not match, so the text says "did not accept", not "window closed", and gives
+ *    both ways to open the window again);
  *  - a write the machine refused for lack of an authenticated, encrypted link;
- *  - **a bond the machine cleared** (8.7): the machine has deleted its half of the pairing (button held through the pairing window)
+ *  - **a bond the machine cleared** (8.7): the machine has deleted its half of the pairing (button held through the power-up window)
  *    and Android still holds the phone's half. Android therefore never asks to pair again, and the machine refuses to encrypt, so
  *    the link drops before it is usable. The phone cannot see why a link dropped, only that Android still says "bonded" and that
  *    connections keep ending before they are ready. After [STALE_AFTER] such attempts in a row the conductor is told, and the app
  *    offers to remove the old pairing so the next connection pairs afresh.
+ *
+ * The app cannot open the window: the machine has no command for it on purpose, so someone has to be at the machine holding its
+ * button. Every message that sends the conductor there uses [OPEN_WINDOW_STEPS], so the instruction is said one way everywhere.
  *
  * Pure logic, no Android types, so each transition is a plain test. [onStaleChanged] reports whether the "old pairing" prompt is
  * showing, so the screen can offer its button. Calls may come from the Bluetooth thread, a coroutine and the main thread, hence
@@ -136,7 +141,7 @@ class RmPairingTracker(
                 RmKeyStatus(
                     "The Return Machine has forgotten this phone, but this phone still remembers the Return Machine, so they cannot " +
                         "connect. Tap \"Forget old pairing\", then pair again within 60 seconds of the Return Machine showing " +
-                        "PAIRING (hold its button while switching it on if it does not).",
+                        "PAIRING. If it does not show PAIRING: $OPEN_WINDOW_STEPS",
                     RmKeyStatus.Severity.BAD,
                 ),
             )
@@ -150,7 +155,7 @@ class RmPairingTracker(
         publish(
             RmKeyStatus(
                 "Android did not let the app remove the old pairing. Open Bluetooth settings, tap TOMS-RM, choose Forget, then pair " +
-                    "again within 60 seconds of the Return Machine showing PAIRING (hold its button while switching it on if it does not).",
+                    "again within 60 seconds of the Return Machine showing PAIRING. If it does not show PAIRING: $OPEN_WINDOW_STEPS",
                 RmKeyStatus.Severity.BAD,
             ),
         )
@@ -174,7 +179,7 @@ class RmPairingTracker(
             publish(
                 RmKeyStatus(
                     "This phone paired without comparing a number, so the Return Machine will not trust it. Remove the Return Machine " +
-                        "from Android's Bluetooth settings, hold its button while switching it on, and pair again within 60 seconds.",
+                        "from Android's Bluetooth settings, open its pairing window ($OPEN_WINDOW_STEPS), and pair again within 60 seconds.",
                     RmKeyStatus.Severity.BAD,
                 ),
             )
@@ -203,8 +208,8 @@ class RmPairingTracker(
                     phase = Phase.REFUSED
                     publish(
                         RmKeyStatus(
-                            "The Return Machine did not accept pairing. Switch it off, hold its button while switching it on, then " +
-                                "pair within 60 seconds and check that the number on its screen is the same as on this phone.",
+                            "The Return Machine did not accept pairing. Open its pairing window: $OPEN_WINDOW_STEPS Then pair within " +
+                                "60 seconds and check that the number on its screen is the same as on this phone.",
                             RmKeyStatus.Severity.BAD,
                         ),
                     )
@@ -226,7 +231,7 @@ class RmPairingTracker(
         publish(
             RmKeyStatus(
                 "The Return Machine refused a message because this phone is not paired with it securely. Remove the Return Machine " +
-                    "from Android's Bluetooth settings, hold its button while switching it on, and pair again within 60 seconds.",
+                    "from Android's Bluetooth settings, open its pairing window ($OPEN_WINDOW_STEPS), and pair again within 60 seconds.",
                 RmKeyStatus.Severity.BAD,
             ),
         )
@@ -243,7 +248,7 @@ class RmPairingTracker(
         publish(
             RmKeyStatus(
                 "The old pairing was removed. When Android asks, compare the number with the one on the Return Machine's screen. " +
-                    "If nothing asks within a minute, hold the Return Machine's button while switching it on, then try again.",
+                    "If nothing asks within a minute, open its pairing window again: $OPEN_WINDOW_STEPS",
                 RmKeyStatus.Severity.WARN,
             ),
         )
@@ -263,6 +268,14 @@ class RmPairingTracker(
          * told. One drop is an ordinary radio glitch; the link retries every few seconds, so three is a matter of seconds, not hours.
          */
         const val STALE_AFTER = 3
+
+        /**
+         * How to open the Return Machine's pairing window, running machine first (firmware/PROTOCOL.md 8.1): the 6 second hold, then the
+         * power-up hold. Short on purpose, for a conductor on a bus. It does not say how to clear the machine's bond (that is a 5 second
+         * hold through the power-up window, 8.7) and does not mention the machine's diagnostic mode.
+         */
+        const val OPEN_WINDOW_STEPS =
+            "Hold the Return Machine's button for 6 seconds and let go (3 beeps at 6 seconds), or switch it off and on while holding the button."
 
         /**
          * BluetoothDevice.PAIRING_VARIANT_*: 1 = passkey entered here, 2 = numeric comparison, 4 = passkey shown here. 0 (PIN),
