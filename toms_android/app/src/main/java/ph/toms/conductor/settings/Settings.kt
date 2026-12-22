@@ -7,6 +7,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import ph.toms.conductor.ui.layout.LayoutVariant
 
 /**
  * Which hand the conductor uses. Every control already spans the full width, so this only moves the few
@@ -25,6 +26,10 @@ interface SettingsStore {
     /** Which card reader to use. Default: Auto (a USB reader when one is plugged in, the phone's NFC otherwise). */
     val readerChoice: StateFlow<ph.toms.conductor.reader.ReaderChoice>
     fun setReaderChoice(value: ph.toms.conductor.reader.ReaderChoice)
+
+    /** The survey layout picked on More. Only a build that can switch layouts reads it. */
+    val layout: StateFlow<LayoutVariant>
+    fun setLayout(value: LayoutVariant)
 }
 
 /** Keeps the value in memory. Used by tests. */
@@ -45,6 +50,12 @@ class MemorySettings(initial: Handedness = Handedness.Right) : SettingsStore {
     override val readerChoice: StateFlow<ph.toms.conductor.reader.ReaderChoice> = reader.asStateFlow()
     override fun setReaderChoice(value: ph.toms.conductor.reader.ReaderChoice) {
         reader.value = value
+    }
+
+    private val variant = MutableStateFlow(LayoutVariant.A)
+    override val layout: StateFlow<LayoutVariant> = variant.asStateFlow()
+    override fun setLayout(value: LayoutVariant) {
+        variant.value = value
     }
 }
 
@@ -82,6 +93,16 @@ class PrefsSettings @Inject constructor(
         reader.value = value
     }
 
+    private val variant = MutableStateFlow(
+        runCatching { LayoutVariant.valueOf(prefs.getString(KEY_LAYOUT, null) ?: "") }.getOrDefault(LayoutVariant.A),
+    )
+    override val layout: StateFlow<LayoutVariant> = variant.asStateFlow()
+
+    override fun setLayout(value: LayoutVariant) {
+        prefs.edit().putString(KEY_LAYOUT, value.name).apply()
+        variant.value = value
+    }
+
     private fun read(): Handedness =
         // An unknown or missing value (an older version, a corrupted file) falls back to the default.
         runCatching { Handedness.valueOf(prefs.getString(KEY_HAND, null) ?: "") }.getOrDefault(Handedness.Right)
@@ -90,5 +111,6 @@ class PrefsSettings @Inject constructor(
         const val KEY_HAND = "handedness"
         const val KEY_SCREEN_ON = "keep_screen_on"
         const val KEY_READER = "reader_choice"
+        const val KEY_LAYOUT = "test_layout"
     }
 }

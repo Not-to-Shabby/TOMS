@@ -41,6 +41,7 @@ import ph.toms.conductor.domain.Trip
 import ph.toms.conductor.domain.formatCentavos
 import ph.toms.conductor.domain.formatPesos
 import ph.toms.conductor.settings.Handedness
+import ph.toms.conductor.ui.layout.LayoutVariant
 import ph.toms.conductor.ui.theme.BigButton
 import ph.toms.conductor.ui.theme.Gap
 import ph.toms.conductor.ui.theme.QuietButton
@@ -57,6 +58,7 @@ fun CollectScreen(
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
+    variant: LayoutVariant = LayoutVariant.A,
 ) {
     val nameOf = { id: String? -> if (id == null) "Regular" else state.config.category(id)?.name ?: id }
     val owed = CollectList.owedCentavos(state.openTrips)
@@ -69,6 +71,21 @@ fun CollectScreen(
         if (state.openTrips.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("Nobody to collect from", style = MaterialTheme.typography.titleLarge, color = TomsColors.InkSoft)
+            }
+        } else if (variant == LayoutVariant.E) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                groupByDestination(state.openTrips).forEach { (stopId, group) ->
+                    // Keyed by its first trip: one destination can head a group of unpaid and a group of paid cards.
+                    item(key = "to:${group.first().trip.id}") {
+                        Text("To ${state.config.stop(stopId)?.name ?: stopId}", style = MaterialTheme.typography.titleMedium, color = TomsColors.InkSoft)
+                    }
+                    items(group, key = { it.trip.id }) { open ->
+                        CompactCollectRow(
+                            open, focused = open.trip.id == state.focusTripId, nameOf, cardNumberLine(state.config.approvedCards, open.trip),
+                            state.handedness, onPaid, onCalc, onReturn, onClearAlarm, onLost,
+                        )
+                    }
+                }
             }
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {

@@ -1,6 +1,8 @@
 package ph.toms.conductor.ui
 
 import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,7 @@ import java.util.Date
 import ph.toms.conductor.settings.Handedness
 import ph.toms.conductor.sync.NO_SERVER_MESSAGE
 import ph.toms.conductor.sync.UplinkState
+import ph.toms.conductor.ui.layout.LayoutVariant
 import ph.toms.conductor.ui.theme.BigButton
 import ph.toms.conductor.ui.theme.Gap
 import ph.toms.conductor.ui.theme.QuietButton
@@ -59,6 +62,8 @@ fun MoreScreen(
     onForgetOldPairing: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onEnrol: () -> Unit = {},
+    onLayout: (LayoutVariant) -> Unit = {},
+    usabilityCsv: () -> String = { "" },
 ) {
     var editUrl by remember { mutableStateOf<String?>(null) }
     var editToken by remember { mutableStateOf<String?>(null) }
@@ -132,6 +137,8 @@ fun MoreScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = TomsColors.InkSoft,
         )
+
+        if (state.layoutSwitch) TestLayoutSection(state.layout, onLayout, usabilityCsv)
 
         Text("Card reader", style = MaterialTheme.typography.titleMedium, color = TomsColors.InkSoft)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -318,6 +325,43 @@ fun MoreScreen(
             )
         }
     }
+}
+
+/** Only in a build that can switch layouts: the choice, and the export of the usability log to a file the person picks. */
+@Composable
+private fun TestLayoutSection(layout: LayoutVariant, onLayout: (LayoutVariant) -> Unit, csv: () -> String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        message = try {
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(csv().toByteArray()) }
+            "Log saved."
+        } catch (_: Exception) {
+            "The log could not be saved there."
+        }
+    }
+    Text("Test layout", style = MaterialTheme.typography.titleMedium, color = TomsColors.InkSoft)
+    LayoutVariant.entries.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            row.forEach { v -> HandChoice(v.name, v == layout) { onLayout(v) } }
+            repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+        }
+    }
+    Text(layout.summary, style = MaterialTheme.typography.bodyMedium, color = TomsColors.InkSoft)
+    QuietButton(
+        "Export usability log (CSV)",
+        {
+            message = null
+            try {
+                save.launch("toms-usability-log.csv")
+            } catch (_: android.content.ActivityNotFoundException) {
+                message = "This phone has no screen for saving files."
+            }
+        },
+        Modifier.fillMaxWidth(),
+    )
+    message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 }
 
 @Composable

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -49,6 +50,7 @@ import ph.toms.conductor.reader.toCardRead
 import ph.toms.conductor.service.BatteryOptimization
 import ph.toms.conductor.settings.Handedness
 import ph.toms.conductor.sync.UplinkState
+import ph.toms.conductor.ui.layout.LayoutVariant
 import ph.toms.conductor.ui.theme.BigButton
 import ph.toms.conductor.ui.theme.Gap
 import ph.toms.conductor.ui.theme.QuietButton
@@ -206,7 +208,7 @@ fun ConductorApp(
     state.endedSummary?.let { ShiftEndedDialog(it, state.config, state.endedContinues, vm::acknowledgeEnded) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        StatusStrip(header, reader, state, sync)
+        StatusStrip(header, reader, state, sync, layoutLabel = state.layout.takeIf { it != LayoutVariant.A }?.let { "Layout ${it.name}" })
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
             // Shift history replaces the tab content while it is open; Back or its own Back button closes it.
             if (historyState.visible) {
@@ -241,6 +243,9 @@ fun ConductorApp(
                     onUseNearest = vm::useNearestAsBoarding,
                     onCalcPreview = vm::openCalcForBoard,
                     onRetry = vm::refreshConfig,
+                    variant = state.layout,
+                    onKeepType = vm::setKeepType,
+                    onPress = vm::boardPress,
                 )
                 Tab.Collect -> CollectScreen(
                     state = state,
@@ -249,6 +254,7 @@ fun ConductorApp(
                     onReturn = { vm.returnCard(it.id) },
                     onClearAlarm = { vm.clearAlarm(it.id) },
                     onLost = { vm.markLost(it.id) },
+                    variant = state.layout,
                 )
                 Tab.Calc -> CalcScreen(state = state, onMode = vm::setCalcMode)
                 Tab.More -> MoreScreen(
@@ -274,6 +280,8 @@ fun ConductorApp(
                     onShiftHistory = historyVm::open,
                     onSignOut = onSignOut,
                     onEnrol = onEnrol,
+                    onLayout = vm::setLayout,
+                    usabilityCsv = vm::usabilityCsv,
                 )
             }
         }
@@ -284,7 +292,7 @@ fun ConductorApp(
 /** One line, dots and words, so a glance is enough: which bus, is the card reader on, is GPS good, what is unsent. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatusStrip(header: String, readerSummary: ph.toms.conductor.reader.ReaderSummary, state: ConductorState, sync: SyncState) {
+internal fun StatusStrip(header: String, readerSummary: ph.toms.conductor.reader.ReaderSummary, state: ConductorState, sync: SyncState, layoutLabel: String? = null) {
     val gps: Pair<String, Status> = run {
         val fix = state.fix
         when {
@@ -316,7 +324,15 @@ private fun StatusStrip(header: String, readerSummary: ph.toms.conductor.reader.
         is UplinkState.Offline -> "Offline" to Status.Warn
     }
     Column(Modifier.fillMaxWidth().background(TomsColors.Surface).padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(header, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        if (layoutLabel == null) {
+            Text(header, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        } else {
+            // On the header line, so the label takes no height from the layout being tried.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(header, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(layoutLabel, style = MaterialTheme.typography.titleMedium, color = TomsColors.Bad, maxLines = 1)
+            }
+        }
         // Five chips wrap across lines if needed on narrower screens
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -334,7 +350,7 @@ private fun StatusStrip(header: String, readerSummary: ph.toms.conductor.reader.
 }
 
 @Composable
-private fun TabBar(state: ConductorState, onSelect: (Tab) -> Unit) {
+internal fun TabBar(state: ConductorState, onSelect: (Tab) -> Unit) {
     val unpaid = state.openTrips.count { it.state != ph.toms.conductor.domain.CardState.ASSIGNED_PAID }
     // The tab order mirrors for a left-handed conductor, so the Board tab stays under the thumb.
     val tabs = Tab.entries.let { if (state.handedness == Handedness.Left) it.reversed() else it }
