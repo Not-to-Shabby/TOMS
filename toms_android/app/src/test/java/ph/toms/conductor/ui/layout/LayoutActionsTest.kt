@@ -252,14 +252,23 @@ class LayoutActionsTest {
         assertEquals(listOf("stop:from:s3"), taken())
     }
 
-    @Test fun `layout F fits nine stops and Clear on the development phone without scrolling`() {
-        val state = SampleData.state(LayoutVariant.F).copy(config = SampleData.nineStops, boardingStopId = "s1", destinationStopId = "s2")
+    @Test fun `layout F fits eight stops, More stops and Clear on the development phone without scrolling`() {
+        val state = SampleData.state(LayoutVariant.F).copy(config = SampleData.eightStops, boardingStopId = "s1", destinationStopId = "s2")
         board(LayoutVariant.F, state, height = 664.dp)
         // "Stop 1" is also the From row's value, so the last node with a name is its button.
-        for (i in 1..9) compose.onAllNodesWithText("Stop $i").onLast().assertIsDisplayed()
+        for (i in 1..8) compose.onAllNodesWithText("Stop $i").onLast().assertIsDisplayed()
         val clear = compose.onNodeWithText("Clear").assertIsDisplayed().getBoundsInRoot()
         assertTrue("Clear is cut off: ${clear.top} to ${clear.bottom}", clear.bottom <= 664.dp && clear.bottom - clear.top >= TouchTarget)
-        assertEquals(0, compose.onAllNodesWithText("More stops").fetchSemanticsNodes().size)
+        compose.onNodeWithText("More stops").assertIsDisplayed()
+    }
+
+    @Test fun `More stops in layout F opens the whole list even when the route fits`() {
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F))
+        click("More stops")
+        compose.onNodeWithText("Going to").assertExists()
+        click("Gusa Terminal")
+        assertEquals(2, calls.count { it == "press" })
+        assertEquals(listOf("stop:to:s4"), taken())
     }
 
     @Test fun `layout F mirrors the stop buttons for the left hand`() {

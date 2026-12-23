@@ -21,7 +21,7 @@ object SampleData {
     /** PWD listed first, so it shares a row with Regular and the mirroring can be seen. */
     val pwdFirst = config.copy(discountCategories = listOf(DiscountCategory("pwd", "PWD", 20), DiscountCategory("senior", "Senior", 20)))
 
-    val nineStops = config.copy(stops = (1..9).map { Stop("s$it", "Stop $it", 8.2 + it * 0.01, 124.24) })
+    val eightStops = config.copy(stops = (1..8).map { Stop("s$it", "Stop $it", 8.2 + it * 0.01, 124.24) })
 
     val longRoute = config.copy(stops = (1..10).map { Stop("s$it", "Stop $it", 8.2 + it * 0.01, 124.24) })
 

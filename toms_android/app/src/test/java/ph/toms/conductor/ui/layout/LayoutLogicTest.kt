@@ -77,11 +77,16 @@ class LayoutLogicTest {
         assertEquals(listOf("s1", "s2", "s3", "s4", "s5"), ids(stopChoices(stops(8), "", "")))
     }
 
-    @Test fun `layout F shows nine stops whole, and on a longer route eight and More stops`() {
-        val whole = stopChoices(stops(9), "s1", "s9", STOP_BUTTONS_F)
-        assertEquals((1..9).map { "s$it" }, ids(whole))
-        assertFalse(whole.more)
-        val long = stopChoices(stops(12), "s2", "s1", STOP_BUTTONS_F)
+    @Test fun `layout F always has More stops, showing a route of up to eight whole`() {
+        for (n in 2..8) {
+            val c = stopChoices(stops(n), "s1", "s2", STOP_BUTTONS_F, alwaysMore = true)
+            assertEquals((1..n).map { "s$it" }, ids(c))
+            assertTrue("$n stops", c.more)
+        }
+        val nine = stopChoices(stops(9), "s1", "s9", STOP_BUTTONS_F, alwaysMore = true)
+        assertEquals((2..9).map { "s$it" }, ids(nine))
+        assertTrue(nine.more)
+        val long = stopChoices(stops(12), "s2", "s1", STOP_BUTTONS_F, alwaysMore = true)
         assertEquals(listOf("s3", "s4", "s5", "s6", "s7", "s8", "s9", "s1"), ids(long))
         assertTrue(long.more)
     }

@@ -12,7 +12,7 @@ enum class LayoutVariant(val summary: String) {
     C("Stop buttons: pick the destination from buttons on Board."),
     D("Keep type: a lock keeps the passenger type and count for the next taps."),
     E("Compact Collect: shorter rows grouped by destination; Lost is behind a second step."),
-    F("Nine stop buttons, a From row for where the passenger boarded, and a Tap card chip instead of the big box."),
+    F("Eight stop buttons and More stops, a From row for where the passenger boarded, and a Tap card chip instead of the big box."),
 }
 
 /**
@@ -28,7 +28,7 @@ class LayoutTest(val available: Boolean, val appVersion: String, val log: Usabil
 /** How many destination buttons variant C has room for: two rows of three. */
 const val STOP_BUTTONS = 6
 
-/** How many destination buttons variant F has room for: three rows of three. */
+/** How many cells variant F's grid has: three rows of three, the last of them always "More stops". */
 const val STOP_BUTTONS_F = 9
 
 /** What variant C puts on the Board: [stops] as buttons, and whether a "More stops" button is needed for the rest. */
@@ -37,10 +37,11 @@ data class StopChoices(val stops: List<Stop>, val more: Boolean)
 /**
  * A route of up to [slots] stops is shown whole, in route order. A longer one shows the [slots] - 1 stops that follow
  * the boarding stop in route order (wrapping to the start, because the phone does not know which way the vehicle is heading), plus
- * "More stops". The chosen destination is always one of the buttons.
+ * "More stops". The chosen destination is always one of the buttons. With [alwaysMore], "More stops" is there on a short route too and
+ * takes one of the [slots].
  */
-fun stopChoices(all: List<Stop>, boardingId: String, destinationId: String, slots: Int = STOP_BUTTONS): StopChoices {
-    if (all.size <= slots) return StopChoices(all, more = false)
+fun stopChoices(all: List<Stop>, boardingId: String, destinationId: String, slots: Int = STOP_BUTTONS, alwaysMore: Boolean = false): StopChoices {
+    if (all.size <= if (alwaysMore) slots - 1 else slots) return StopChoices(all, more = alwaysMore)
     val start = all.indexOfFirst { it.id == boardingId } + 1
     val next = List(slots - 1) { all[(start + it) % all.size] }
     val chosen = all.firstOrNull { it.id == destinationId }

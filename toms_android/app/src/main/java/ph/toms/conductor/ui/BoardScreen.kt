@@ -188,7 +188,7 @@ fun BoardScreen(
             }
         }
 
-        // Nine stop buttons and no TAP CARD box: a chip says to tap, and what a tap gives appears at the top, where nothing can hide it.
+        // Stop buttons with More stops always there, and no TAP CARD box: a chip says to tap, and what a tap gives appears at the top, where nothing can hide it.
         LayoutVariant.F -> {
             val scroll = rememberScrollState()
             LaunchedEffect(state.result) { if (state.result != null) scroll.scrollTo(0) }
@@ -200,7 +200,7 @@ fun BoardScreen(
                     if (state.result == null) TapCardChip()
                 }
                 StopButtons(
-                    stopChoices(config.stops, state.boardingStopId, state.destinationStopId, STOP_BUTTONS_F),
+                    stopChoices(config.stops, state.boardingStopId, state.destinationStopId, STOP_BUTTONS_F, alwaysMore = true),
                     selectedId = state.destinationStopId,
                     mirrored = left,
                     onPick = { id -> pressed { onFromTo(false, id) } },
