@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -106,7 +107,7 @@ class LayoutActionsTest {
     @Test fun `the destination can be picked in every layout`() {
         for (v in LayoutVariant.entries) {
             board(v, SampleData.state(v))
-            if (v == LayoutVariant.C) {
+            if (v == LayoutVariant.C || v == LayoutVariant.F) {
                 click("Gusa Terminal")
                 assertEquals(v.name, 1, calls.count { it == "press" })
             } else {
@@ -218,7 +219,7 @@ class LayoutActionsTest {
     @Test fun `with the status strip and tab bar taking their room, the new layouts still show the tapped card's buttons whole`() {
         // 886 dp screen less the system bar, a three-line status strip and the tab bar; a fourth strip line takes about 36 dp more.
         for (height in listOf(664.dp, 628.dp)) {
-            for (v in listOf(LayoutVariant.B, LayoutVariant.C)) {
+            for (v in listOf(LayoutVariant.B, LayoutVariant.C, LayoutVariant.F)) {
                 board(v, SampleData.state(v).copy(result = BoardResult.Started(SampleData.trips[0].trip)), height)
                 val bounds = compose.onNodeWithText("Paid").assertIsDisplayed().getBoundsInRoot()
                 assertTrue("$v at $height: Paid shows ${bounds.bottom - bounds.top} high", bounds.bottom - bounds.top >= TouchTarget)
@@ -227,7 +228,48 @@ class LayoutActionsTest {
         }
     }
 
-    @Test fun `More offers A to E only in a build that can switch`() {
+    @Test fun `only layout F replaces the TAP CARD box with a chip`() {
+        for (v in LayoutVariant.entries) {
+            board(v, SampleData.state(v))
+            assertEquals(v.name, if (v == LayoutVariant.F) 0 else 1, compose.onAllNodesWithText("TAP CARD").fetchSemanticsNodes().size)
+            assertEquals(v.name, if (v == LayoutVariant.F) 1 else 0, compose.onAllNodesWithText("Tap card").fetchSemanticsNodes().size)
+        }
+        // After a tap the trip card is there instead of the chip.
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F).copy(result = BoardResult.Started(SampleData.trips[0].trip)))
+        compose.onNodeWithText("Tap card").assertDoesNotExist()
+        compose.onNodeWithText("Paid").assertIsDisplayed()
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F).copy(result = BoardResult.Refused("Card not recognised")))
+        compose.onNodeWithText("Card not recognised").assertIsDisplayed()
+    }
+
+    @Test fun `in layout F the conductor can set where the passenger boarded`() {
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F))
+        compose.onNodeWithText("From").assertHeightIsAtLeast(0.dp).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Boarding at").assertExists()
+        click("Lapasan")
+        assertEquals(2, calls.count { it == "press" })
+        assertEquals(listOf("stop:from:s3"), taken())
+    }
+
+    @Test fun `layout F fits nine stops and Clear on the development phone without scrolling`() {
+        val state = SampleData.state(LayoutVariant.F).copy(config = SampleData.nineStops, boardingStopId = "s1", destinationStopId = "s2")
+        board(LayoutVariant.F, state, height = 664.dp)
+        // "Stop 1" is also the From row's value, so the last node with a name is its button.
+        for (i in 1..9) compose.onAllNodesWithText("Stop $i").onLast().assertIsDisplayed()
+        val clear = compose.onNodeWithText("Clear").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("Clear is cut off: ${clear.top} to ${clear.bottom}", clear.bottom <= 664.dp && clear.bottom - clear.top >= TouchTarget)
+        assertEquals(0, compose.onAllNodesWithText("More stops").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `layout F mirrors the stop buttons for the left hand`() {
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F))
+        assertTrue(leftEdge("Lapasan") > leftEdge("Cogon Market"))
+        board(LayoutVariant.F, SampleData.state(LayoutVariant.F).copy(handedness = Handedness.Left))
+        assertTrue(leftEdge("Lapasan") < leftEdge("Cogon Market"))
+    }
+
+    @Test fun `More offers every layout only in a build that can switch`() {
         fun more(state: ConductorState) = show { MoreScreen(state = state, sync = SyncState(), onHand = {}, onLayout = { calls += "layout:$it" }, usabilityCsv = { "" }) }
         more(SampleData.state(LayoutVariant.A))
         for (v in LayoutVariant.entries) click(v.name)

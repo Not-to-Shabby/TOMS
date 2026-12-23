@@ -40,8 +40,8 @@ class LayoutLogicTest {
         assertEquals(LayoutVariant.A, PrefsSettings(context).layout.value)
     }
 
-    @Test fun `there are exactly the five layouts asked for, A first`() {
-        assertEquals(listOf("A", "B", "C", "D", "E"), LayoutVariant.entries.map { it.name })
+    @Test fun `there are exactly the six layouts asked for, A first`() {
+        assertEquals(listOf("A", "B", "C", "D", "E", "F"), LayoutVariant.entries.map { it.name })
     }
 
     // ---- the stop buttons
@@ -75,6 +75,15 @@ class LayoutLogicTest {
 
     @Test fun `an unknown boarding or destination still gives five stops`() {
         assertEquals(listOf("s1", "s2", "s3", "s4", "s5"), ids(stopChoices(stops(8), "", "")))
+    }
+
+    @Test fun `layout F shows nine stops whole, and on a longer route eight and More stops`() {
+        val whole = stopChoices(stops(9), "s1", "s9", STOP_BUTTONS_F)
+        assertEquals((1..9).map { "s$it" }, ids(whole))
+        assertFalse(whole.more)
+        val long = stopChoices(stops(12), "s2", "s1", STOP_BUTTONS_F)
+        assertEquals(listOf("s3", "s4", "s5", "s6", "s7", "s8", "s9", "s1"), ids(long))
+        assertTrue(long.more)
     }
 
     // ---- compact Collect

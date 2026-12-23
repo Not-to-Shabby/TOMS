@@ -74,6 +74,8 @@ class VariantPictures {
         val reader = CardReaderManager.compute(ReaderChoice.PHONE_NFC, ReaderStatus.NoReader, ReaderStatus.Ready)
         val state = SampleData.state(LayoutVariant.C).copy(config = SampleData.longRoute, boardingStopId = "s2", destinationStopId = "s4")
         draw(state, reader, File("../../documentation/ui_variants", "C_board-long-route_right.png"))
+        val nine = SampleData.state(LayoutVariant.F).copy(config = SampleData.nineStops, boardingStopId = "s1", destinationStopId = "s4")
+        draw(nine, reader, File("../../documentation/ui_variants", "F_board-nine-stops_right.png"))
     }
 
     private fun draw(state: ConductorState, reader: ph.toms.conductor.reader.ReaderSummary, file: File) {

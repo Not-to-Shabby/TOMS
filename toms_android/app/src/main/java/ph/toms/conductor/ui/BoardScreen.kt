@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import ph.toms.conductor.ui.layout.stopChoices
 import ph.toms.conductor.ui.layout.StopChoices
 import ph.toms.conductor.ui.layout.LayoutVariant
+import ph.toms.conductor.ui.layout.STOP_BUTTONS_F
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ph.toms.conductor.domain.CardState
 import ph.toms.conductor.domain.Stop
 import ph.toms.conductor.domain.Trip
@@ -185,6 +188,44 @@ fun BoardScreen(
             }
         }
 
+        // Nine stop buttons and no TAP CARD box: a chip says to tap, and what a tap gives appears at the top, where nothing can hide it.
+        LayoutVariant.F -> {
+            val scroll = rememberScrollState()
+            LaunchedEffect(state.result) { if (state.result != null) scroll.scrollTo(0) }
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.result != null) result(Modifier.heightIn(min = TouchTarget))
+                BoardedAt(stopName(state.boardingStopId), state, left, onPick = { pressed { picking = true } }, onUseNearest = { pressed(onUseNearest) })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("To", style = MaterialTheme.typography.titleMedium, color = TomsColors.InkSoft)
+                    if (state.result == null) TapCardChip()
+                }
+                StopButtons(
+                    stopChoices(config.stops, state.boardingStopId, state.destinationStopId, STOP_BUTTONS_F),
+                    selectedId = state.destinationStopId,
+                    mirrored = left,
+                    onPick = { id -> pressed { onFromTo(false, id) } },
+                    onMore = { pressed { picking = false } },
+                    gap = 8.dp,
+                )
+                // The fare and who it covers on one line, so the buttons below stay on the screen.
+                val preview = state.preview
+                Row(
+                    Modifier.fillMaxWidth().clickable(enabled = preview != null) { onCalcPreview() },
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (preview == null) "\u2014" else formatPesos(preview.totalCentavos), style = MaterialTheme.typography.displayLarge.copy(fontSize = 48.sp, lineHeight = 52.sp), color = TomsColors.Ink)
+                    Text(
+                        state.tally.toLines().sortedBy { it.categoryId ?: "" }.joinToString(" \u00b7 ") { "${it.count} ${nameOf(it.categoryId)}" }.ifEmpty { "No passengers" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TomsColors.InkSoft,
+                    )
+                }
+                passengers(false)
+                clear(Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            }
+        }
+
         // A is today's Board. D is the same with the lock beside Clear. E changes only Collect.
         LayoutVariant.A, LayoutVariant.D, LayoutVariant.E ->
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -207,14 +248,39 @@ fun BoardScreen(
     }
 }
 
-/** Variant C: the destinations as buttons in route order, three to a row, the chosen one filled. */
+/** Variant F: where this passenger boarded, as a full-height row that opens the stop list, with the nearest stop beside it. */
 @Composable
-private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Boolean, onPick: (String) -> Unit, onMore: () -> Unit) {
+private fun BoardedAt(value: String, state: ConductorState, mirrored: Boolean, onPick: () -> Unit, onUseNearest: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val row = @Composable { Box(Modifier.weight(1f)) { StopRow(label = "From", value = value, onClick = onPick) } }
+        val nearest = @Composable {
+            if (state.nearestStop != null && state.nearestStop.stop.id != state.boardingStopId) {
+                QuietButton("Use ${state.nearestStop.stop.name}", onUseNearest)
+            }
+        }
+        if (mirrored) { nearest(); row() } else { row(); nearest() }
+    }
+}
+
+/** Variant F: says to tap, where A has the big box. */
+@Composable
+private fun TapCardChip() {
+    Text(
+        "Tap card",
+        style = MaterialTheme.typography.titleMedium,
+        color = TomsColors.InkSoft,
+        modifier = Modifier.border(2.dp, TomsColors.Line, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+/** Variants C and F: the destinations as buttons in route order, three to a row, the chosen one filled. */
+@Composable
+private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Boolean, onPick: (String) -> Unit, onMore: () -> Unit, gap: Dp = Gap) {
     val cells: List<Stop?> = choices.stops + if (choices.more) listOf<Stop?>(null) else emptyList()
-    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         cells.chunked(3).forEach { row ->
             val padded: List<Pair<Boolean, Stop?>> = row.map { true to it } + List(3 - row.size) { false to null }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 (if (mirrored) padded.reversed() else padded).forEach { (present, stop) ->
                     if (!present) {
                         Box(Modifier.weight(1f))

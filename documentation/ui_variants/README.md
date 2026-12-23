@@ -1,6 +1,6 @@
 # Layouts for the usability survey
 
-Five layouts, switchable in a **debug build** without rebuilding (More → Test layout). A release build has no switch, always shows A and writes no log. Nothing here says one layout is better; the survey decides.
+Six layouts, switchable in a **debug build** without rebuilding (More → Test layout). A release build has no switch, always shows A and writes no log. Nothing here says one layout is better; the survey decides.
 
 **Nothing here has been checked on a phone.** The pictures in this folder are drawn on a computer (Robolectric native graphics, 720×1640 at 296 dpi) from made-up stops, trips and card numbers. Fonts, system bars and line wrapping on the phone can differ.
 
@@ -11,8 +11,9 @@ Five layouts, switchable in a **debug build** without rebuilding (More → Test 
 | C | The destination is picked from buttons on Board. |
 | D | A "Keep this type" button beside Clear. |
 | E | Collect rows are shorter, grouped by destination; "Lost" is behind "⋯". Board is A's. |
+| F | Added after the first five, and **differs from A in several ways**: nine stop buttons, a From row for where the passenger boarded, a "Tap card" chip instead of the TAP CARD box, and the fare on one line. Collect is A's. |
 
-While a layout other than A is on, "Layout B" (C, D, E) is shown on the header line.
+While a layout other than A is on, "Layout B" (C to F) is shown on the header line.
 
 ## How each behaves
 
@@ -21,6 +22,8 @@ While a layout other than A is on, "Layout B" (C, D, E) is shown on the header l
 - **Why 6:** two rows of three is what fits above the passenger buttons. The real route length is **not confirmed**: the repository has only the pilot example (3 stops, `scripts/pilot-data.example.json`) and the test config (4 stops).
 - **D.** While on, the button is filled and reads "✓ Keeping this type", and the line under the total ends "· kept". It turns off on: Clear, any passenger button, another layout, shift end and shift start. A refused tap leaves it on. Changing the destination leaves it on. It cannot be turned on with no passengers.
 - **E.** Money still owed comes first, then paid cards to be returned, each grouped by destination, so one destination can have two headings. Buttons are on the thumb side. "Lost" appears on the far side after "⋯" and still asks before it does anything.
+
+- **F.** Up to **9** stops are shown three to a row; a longer route shows **8** plus **More stops**, chosen the same way as C. The From row opens the stop list, with "Use <nearest stop>" beside it. A tap's result (trip card, refusal, waiting for GPS) appears at the top in place of the chip. The stop buttons and the From row mirror for the left hand.
 
 ## The usability log
 
