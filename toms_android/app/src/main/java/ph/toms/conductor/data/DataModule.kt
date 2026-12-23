@@ -139,6 +139,15 @@ object ProvidersModule {
     @Provides @Singleton
     fun deviceId(config: DeviceConfigStore): String = config.deviceId
 
+    /** Survey layouts: only a debug build can switch, and only then is anything logged. */
+    @Provides @Singleton
+    fun layoutTest(@dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context): ph.toms.conductor.ui.layout.LayoutTest =
+        ph.toms.conductor.ui.layout.LayoutTest(
+            available = BuildConfig.LAYOUT_TEST,
+            appVersion = BuildConfig.VERSION_NAME,
+            log = ph.toms.conductor.ui.layout.FileUsabilityLog(java.io.File(context.filesDir, "usability_log.csv")),
+        )
+
     @Provides @Singleton
     fun okHttpClient(): OkHttpClient =
         OkHttpClient.Builder()

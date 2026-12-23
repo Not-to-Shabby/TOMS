@@ -23,6 +23,8 @@ android {
         debug {
             // `./gradlew assembleDebug -PtestFares=true` starts with placeholder fares, for trying the app with no server.
             buildConfigField("boolean", "TEST_FARES", (findProperty("testFares") == "true").toString())
+            // The survey's layout switch and usability log: debug builds only.
+            buildConfigField("boolean", "LAYOUT_TEST", "true")
             // Debug builds start pointing at the local backend (adb reverse tcp:3000 tcp:3000), which they may reach over plain HTTP.
             buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://127.0.0.1:3000\"")
             // Development phones have no work profile, so debug builds run without one. `-PrequireWorkProfile=true` turns the gate on to try it.
@@ -31,6 +33,8 @@ android {
         release {
             // Never: a release build charges only fares the server published.
             buildConfigField("boolean", "TEST_FARES", "false")
+            // No layout switch and no usability log: a release always shows layout A.
+            buildConfigField("boolean", "LAYOUT_TEST", "false")
             // Release has no server address until the owner sets one on More. It is a setting, not built in, and a
             // release build only talks HTTPS, so there is no local default that could work.
             buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
@@ -63,6 +67,10 @@ android {
         unitTests.all { test ->
             // Migration tests read the exported schemas, which only the debug variant carries.
             if (test.name.contains("Release")) test.exclude("**/MigrationTest*")
+            // -PuiPictures=true draws the survey layouts into documentation/ui_variants (VariantPictures).
+            test.systemProperty("uiPictures", (findProperty("uiPictures") == "true").toString())
+            // The pictures and the button tests compose the debug screens; release has no layout switch.
+            if (test.name.contains("Release")) test.exclude("**/VariantPictures*", "**/LayoutActionsTest*")
         }
     }
 }
@@ -109,6 +117,9 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Test only: pressing the real screens' buttons in the layout tests. Version from the Compose BOM.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.work:work-testing:2.10.0")

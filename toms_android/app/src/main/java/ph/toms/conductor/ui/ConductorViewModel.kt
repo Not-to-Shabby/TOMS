@@ -1,5 +1,10 @@
 package ph.toms.conductor.ui
 
+import ph.toms.conductor.ui.layout.Boarding
+import ph.toms.conductor.ui.layout.BoardingMeter
+import ph.toms.conductor.ui.layout.LayoutTest
+import ph.toms.conductor.ui.layout.LayoutVariant
+import ph.toms.conductor.ui.layout.TapResultKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -136,6 +141,12 @@ data class ConductorState(
     val rmPairingNotice: RmKeyStatus? = null,
     /** True while the phone holds a pairing the Return Machine deleted: More offers to forget it. */
     val rmStaleBond: Boolean = false,
+    /** True in a build that can switch survey layouts. */
+    val layoutSwitch: Boolean = false,
+    /** The layout on screen. Always [LayoutVariant.A] when [layoutSwitch] is false. */
+    val layout: LayoutVariant = LayoutVariant.A,
+    /** Variant D's lock: the passenger type and count stay for the next taps. */
+    val keepType: Boolean = false,
 ) {
     val preview: GroupQuote? get() = BoardFlow.previewTotal(tally, boardingStopId, destinationStopId, config)
 
@@ -175,6 +186,7 @@ class ConductorViewModel @Inject constructor(
     private val rmIntake: RmReadIntake,
     private val rmEnrolment: RmKeyEnrolment,
     initial: InitialConfig,
+    private val layoutTest: LayoutTest = LayoutTest.Off,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -185,12 +197,15 @@ class ConductorViewModel @Inject constructor(
                 boardingStopId = boarding,
                 destinationStopId = destination,
                 needsServer = deviceConfig.serverUrl.value.isBlank(),
+                layoutSwitch = layoutTest.available,
+                layout = if (layoutTest.available) settings.layout.value else LayoutVariant.A,
             )
         },
     )
     val state: StateFlow<ConductorState> = _state.asStateFlow()
 
     private val debouncer = TapDebouncer()
+    private val meter = BoardingMeter()
     private val cardStates = HashMap<String, CardState>()
     private val tripByCard = HashMap<String, Trip>()
 
@@ -214,6 +229,13 @@ class ConductorViewModel @Inject constructor(
         viewModelScope.launch { reloadCards() }
         viewModelScope.launch { settings.handedness.collect { h -> _state.update { it.copy(handedness = h) } } }
         viewModelScope.launch { settings.keepScreenOn.collect { on -> _state.update { it.copy(keepScreenOn = on) } } }
+        if (layoutTest.available) viewModelScope.launch {
+            settings.layout.collect { variant ->
+                if (variant != _state.value.layout) meter.reset()
+                // A lock must never stay on in a layout that does not show it.
+                _state.update { it.copy(layout = variant, keepType = it.keepType && variant == LayoutVariant.D) }
+            }
+        }
         viewModelScope.launch { settings.readerChoice.collect { c -> _state.update { it.copy(readerChoice = c) } } }
         // The saved fares: what is on the phone now, and any copy a sync saves later, even one made by the background worker.
         viewModelScope.launch { trips.observeServerConfig().collect { saved -> if (saved != null) applyServerConfig(saved) } }
@@ -393,13 +415,13 @@ class ConductorViewModel @Inject constructor(
                 val note = if (shiftService.startForShift(result.shift.vehicleId, result.shift.routeId)) null else SERVICE_NOTE
                 statusReporter.start(result.shift.id) { _state.value.fix }
                 rmLink.startScanning()
-                _state.update { it.copy(shift = result.shift, blockedBy = null, endPrompt = null, serviceNote = note) }
+                _state.update { it.copy(shift = result.shift, blockedBy = null, endPrompt = null, serviceNote = note, keepType = false) }
             }
             is StartShiftResult.Resumed -> {
                 val note = if (shiftService.startForShift(result.shift.vehicleId, result.shift.routeId)) null else SERVICE_NOTE
                 statusReporter.start(result.shift.id) { _state.value.fix }
                 rmLink.startScanning()
-                _state.update { it.copy(shift = result.shift, blockedBy = null, endPrompt = null, serviceNote = note) }
+                _state.update { it.copy(shift = result.shift, blockedBy = null, endPrompt = null, serviceNote = note, keepType = false) }
             }
             is StartShiftResult.NeedsEnding -> {
                 val prompt = promptFor(result.open)
@@ -454,6 +476,7 @@ class ConductorViewModel @Inject constructor(
             val summary = trips.endShift(prompt.shiftId, actor)
             reloadCards()
             val wasBlocked = _state.value.blockedBy != null
+            meter.reset()
             _state.update {
                 it.copy(
                     ending = false, endPrompt = null, showSummary = false, summary = null,
@@ -461,6 +484,7 @@ class ConductorViewModel @Inject constructor(
                     blockedBy = null,
                     endedSummary = summary,
                     endedContinues = wasBlocked,
+                    keepType = false,
                 )
             }
             if (wasBlocked) {
@@ -492,10 +516,35 @@ class ConductorViewModel @Inject constructor(
     /** Each tap adds one passenger of that type. Starting a new group clears the last result. */
     fun addPassenger(categoryId: String?) = _state.update {
         val base = if (it.result != null) PassengerTally() else it.tally
-        it.copy(tally = base.add(categoryId), result = null)
+        // A changed group is no longer the kept one, so variant D's lock goes off.
+        it.copy(tally = base.add(categoryId), result = null, keepType = false)
     }
 
-    fun clearPassengers() = _state.update { it.copy(tally = PassengerTally(), result = null) }
+    fun clearPassengers() {
+        if (layoutTest.available) meter.clearUsed()
+        _state.update { it.copy(tally = PassengerTally(), result = null, keepType = false) }
+    }
+
+    // ---- the survey layouts
+
+    fun setLayout(value: LayoutVariant) {
+        if (layoutTest.available) settings.setLayout(value)
+    }
+
+    fun setKeepType(on: Boolean) = _state.update { it.copy(keepType = on && it.layout == LayoutVariant.D && it.tally.total > 0) }
+
+    /** A Board control was pressed while building a boarding. */
+    fun boardPress() {
+        if (layoutTest.available) meter.press(System.currentTimeMillis())
+    }
+
+    fun usabilityCsv(): String = layoutTest.log.csv()
+
+    private fun logTap(boarding: Boarding?, tapAtMillis: Long, result: TapResultKind) {
+        if (boarding == null) return
+        layoutTest.log.record(_state.value.layout, layoutTest.appVersion, tapAtMillis, boarding, result)
+        if (result != TapResultKind.STARTED) meter.giveBack(boarding)
+    }
     fun dismissResult() = _state.update { it.copy(result = null) }
 
     fun setHandedness(value: Handedness) = settings.setHandedness(value)
@@ -532,12 +581,17 @@ class ConductorViewModel @Inject constructor(
             return
         }
 
+        val boarding = if (layoutTest.available) meter.take() else null
+
         // Every trip belongs to a shift, so no trip is started until one is open.
-        val shiftId = s0.shift?.id ?: return refuse("No shift open")
+        val shiftId = s0.shift?.id ?: return refuse("No shift open").also { logTap(boarding, read.readAtMillis, TapResultKind.REFUSED) }
 
         // No fares were ever downloaded, so a new trip could only be charged from invented numbers. It is refused.
         // A card that is already out still shows its trip, because that charges nobody.
-        if (!s0.faresLoaded && (cardStates[key] ?: CardState.AVAILABLE) == CardState.AVAILABLE) return refuse(s0.noFaresMessage)
+        if (!s0.faresLoaded && (cardStates[key] ?: CardState.AVAILABLE) == CardState.AVAILABLE) {
+            refuse(s0.noFaresMessage)
+            return logTap(boarding, read.readAtMillis, TapResultKind.REFUSED)
+        }
 
         // Only a trip about to START needs a location; a card already on a trip just shows its trip.
         // TripFactory drops a stale fix from the trip, and while the vehicle waits at a stop no new fix
@@ -555,16 +609,16 @@ class ConductorViewModel @Inject constructor(
                 } finally {
                     pendingFreshFix.remove(key)
                 }
-                startTap(read, s0, key, shiftId, fresh ?: s0.fix)
+                startTap(read, s0, key, shiftId, fresh ?: s0.fix, boarding)
             }
         } else {
-            viewModelScope.launch { startTap(read, s0, key, shiftId, s0.fix) }
+            viewModelScope.launch { startTap(read, s0, key, shiftId, s0.fix, boarding) }
         }
     }
 
     /** Prices and records the tap, with the freshest fix the phone had for it. The conductor's choices
      *  are the ones on screen when the card was read, not whatever changed during the fix wait. */
-    private suspend fun startTap(read: CardRead, s0: ConductorState, key: String, shiftId: String, fix: GeoFix?) {
+    private suspend fun startTap(read: CardRead, s0: ConductorState, key: String, shiftId: String, fix: GeoFix?, boarding: Boarding?) {
         val result = BoardFlow.handleTap(
             nfcUid = read.uidHex,
             passengers = s0.tally,
@@ -577,6 +631,14 @@ class ConductorViewModel @Inject constructor(
             nowMillis = read.readAtMillis,
             fix = fix,
         )
+        logTap(
+            boarding, read.readAtMillis,
+            when (result) {
+                is TapResult.Started -> TapResultKind.STARTED
+                is TapResult.Existing -> TapResultKind.EXISTING
+                else -> TapResultKind.REFUSED
+            },
+        )
         when (result) {
             is TapResult.Started -> {
                 cardStates[key] = result.cardState
@@ -584,7 +646,8 @@ class ConductorViewModel @Inject constructor(
                 feedback.play(Cue.Done)
                 // The result card now carries the group, so the next group starts fresh (one regular, the
                 // common case). The destination stays: the next passengers usually go to the same place.
-                _state.update { it.copy(result = BoardResult.Started(result.trip), tally = PassengerTally.starting()) }
+                // With variant D's lock on, the group stays for the next card instead.
+                _state.update { it.copy(result = BoardResult.Started(result.trip), tally = if (it.keepType) it.tally else PassengerTally.starting()) }
                 refreshOpen()
                 rmLink.sendStateUpdate(
                     tableVersion = System.currentTimeMillis(),
