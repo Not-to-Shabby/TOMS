@@ -94,9 +94,17 @@ export class LoginLimiter {
   reset(key: string): void {
     this.entries.delete(key);
   }
+
+  /** Takes back one counted attempt that turned out not to be a failure. */
+  forgive(key: string): void {
+    const e = this.entries.get(key);
+    if (!e) return;
+    if (e.count <= 1) this.entries.delete(key);
+    else e.count -= 1;
+  }
 }
 
-function bearer(req: Request): string | undefined {
+export function bearer(req: Request): string | undefined {
   const h = req.headers.authorization;
   if (typeof h !== 'string') return undefined;
   const m = /^Bearer ([^\s]+)$/.exec(h);
@@ -146,17 +154,15 @@ export function makeAuth({ pool, jwtSecret }: { pool: Pool; jwtSecret: string })
     };
   }
 
-  /** Phone credential "<device_id>.<secret>". Sets res.locals.deviceId to the authenticated device. */
-  const requireDevice: RequestHandler = async (req, res, next) => {
-    const deny = () => void res.status(401).json({ error: 'Device authentication required' });
-    const token = bearer(req);
+  /** Phone credential "<device_id>.<secret>": the enrolled, unrevoked device it belongs to, or null. */
+  async function authenticateDevice(token: string | undefined): Promise<{ deviceId: string; vehicleId: string | null } | null> {
     const dot = token?.indexOf('.') ?? -1;
-    if (!token || dot <= 0) return deny();
+    if (!token || dot <= 0) return null;
 
     const deviceId = token.slice(0, dot);
     const secret = token.slice(dot + 1);
     const { rows } = await pool.query(
-      'SELECT token_hash, revoked_at FROM devices WHERE device_id = $1',
+      'SELECT vehicle_id, token_hash, revoked_at FROM devices WHERE device_id = $1',
       [deviceId],
     );
     const stored = rows[0]?.token_hash as string | null | undefined;
@@ -164,12 +170,19 @@ export function makeAuth({ pool, jwtSecret }: { pool: Pool; jwtSecret: string })
     const expected = Buffer.from(stored ?? '0'.repeat(64), 'hex');
     const matches = given.length === expected.length && crypto.timingSafeEqual(given, expected);
 
-    if (!stored || !matches || rows[0].revoked_at) return deny();
-    res.locals.deviceId = deviceId;
+    if (!stored || !matches || rows[0].revoked_at) return null;
+    return { deviceId, vehicleId: (rows[0].vehicle_id as string | null) ?? null };
+  }
+
+  /** Lets an enrolled phone through. Sets res.locals.deviceId to the authenticated device. */
+  const requireDevice: RequestHandler = async (req, res, next) => {
+    const device = await authenticateDevice(bearer(req));
+    if (!device) return void res.status(401).json({ error: 'Device authentication required' });
+    res.locals.deviceId = device.deviceId;
     next();
   };
 
-  return { signToken, authenticate, requireRole, requireDevice };
+  return { signToken, authenticate, authenticateDevice, requireRole, requireDevice };
 }
 
 export type Auth = ReturnType<typeof makeAuth>;

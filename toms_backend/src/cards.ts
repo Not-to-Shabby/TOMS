@@ -1,7 +1,7 @@
 import type { Express, Request, RequestHandler, Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import type { Auth } from './auth';
+import { bearer, type Auth } from './auth';
 import { CARD_STATUSES, NEEDS_REASON, WARNS_OPEN_TRIPS, checkMove, type CardStatus } from './cardLifecycle';
 import { EXPORT_ROW_LIMIT, OPEN_STATES, OPEN_TRIP_WINDOW_HOURS, csvText } from './dashboard';
 
@@ -789,54 +789,23 @@ export function registerCardRoutes(
     }
   });
 
-  // GET /api/cards/approved - Conductor app / admin fetches active mapping { [nfc_uid]: card_uuid }
+  // GET /api/cards/approved - An enrolled phone or an admin (not a conductor sign-in) fetches the active mapping { [nfc_uid]: card_uuid }
   // Automatically scopes to the authenticated device's assigned vehicle (plus spare unassigned cards),
   // or supports ?vehicle_id= parameter.
   app.get('/api/cards/approved', async (req: Request, res: Response) => {
-    const authHeader = req.headers.authorization;
-    let authorized = false;
-    let isDevice = false;
-    let boundVehicleId: string | null = null;
-
-    if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.slice(7);
-      if (token.includes('.')) {
-        const dot = token.indexOf('.');
-        const deviceId = token.slice(0, dot);
-        const secret = token.slice(dot + 1);
-        const { rows } = await pool.query(
-          'SELECT vehicle_id, token_hash, revoked_at FROM devices WHERE device_id = $1',
-          [deviceId],
-        );
-        const stored = rows[0]?.token_hash as string | undefined;
-        if (stored && !rows[0].revoked_at) {
-          const crypto = await import('crypto');
-          const given = Buffer.from(crypto.createHash('sha256').update(secret).digest('hex'), 'hex');
-          const expected = Buffer.from(stored, 'hex');
-          if (given.length === expected.length && crypto.timingSafeEqual(given, expected)) {
-            authorized = true;
-            isDevice = true;
-            boundVehicleId = rows[0].vehicle_id ?? null;
-          }
-        }
-      }
-      if (!authorized) {
-        const user = await auth.authenticate(token).catch(() => null);
-        if (user) {
-          authorized = true;
-          isDevice = false;
-        }
-      }
+    const token = bearer(req);
+    const device = await auth.authenticateDevice(token);
+    if (!device) {
+      const user = await auth.authenticate(token);
+      if (!user) return void res.status(401).json({ error: 'Authentication required' });
+      if (user.role !== 'admin') return void res.status(403).json({ error: 'Not allowed for this account' });
     }
-
-    if (!authorized) {
-      return void res.status(401).json({ error: 'Authentication required' });
-    }
+    const isDevice = device !== null;
 
     // Devices are strictly constrained to their bound vehicle (and unassigned spares).
     // An enrolled device cannot override vehicle_id via query parameters to enumerate other vehicles.
     // Admin callers may specify ?vehicle_id= to filter, or omit it to query the whole fleet.
-    const queryVehicleId = isDevice ? boundVehicleId : ((req.query.vehicle_id as string)?.trim() || null);
+    const queryVehicleId = device ? device.vehicleId : ((req.query.vehicle_id as string)?.trim() || null);
 
     let query: string;
     let params: unknown[];

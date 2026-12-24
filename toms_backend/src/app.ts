@@ -137,16 +137,26 @@ export function createApp({
         return void res.status(429).json({ error: 'Too many failed attempts. Try again later.' });
       }
 
+      // Counted before the password is checked, in the same step as the test above, so requests that arrive together
+      // are limited like requests that arrive one by one. A success, or a fault of ours, takes the count back.
+      limiter.fail(nameKey);
+      ipLimiter.fail(addrKey);
+
       const columns = role === 'admin' ? 'id, username, password_hash' : 'id, username, password_hash, name';
-      const { rows } = await pool.query(`SELECT ${columns} FROM ${table} WHERE username = $1`, [body.username]);
-      const user = rows[0];
-      const ok = await verifyPassword(user?.password_hash, body.password);
-      if (!user || !ok) {
-        limiter.fail(nameKey);
-        ipLimiter.fail(addrKey);
-        return void res.status(401).json({ error: 'Invalid username or password' });
+      let user;
+      let ok: boolean;
+      try {
+        const { rows } = await pool.query(`SELECT ${columns} FROM ${table} WHERE username = $1`, [body.username]);
+        user = rows[0];
+        ok = await verifyPassword(user?.password_hash, body.password);
+      } catch (err) {
+        limiter.forgive(nameKey);
+        ipLimiter.forgive(addrKey);
+        throw err;
       }
+      if (!user || !ok) return void res.status(401).json({ error: 'Invalid username or password' });
       limiter.reset(nameKey);
+      ipLimiter.forgive(addrKey);
 
       const token = auth.signToken(role, user.id, user.username);
       res.json({ token, user: { id: user.id, username: user.username, name: user.name ?? user.username, role } });

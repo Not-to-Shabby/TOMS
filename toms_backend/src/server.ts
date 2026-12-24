@@ -10,10 +10,10 @@ import { attachSocket } from './socket';
  * path and hands every other request to Express. Registering Express after socket.io would let both
  * answer the same request.
  */
-export function createServer(deps: Omit<AppDeps, 'emit'>): { server: http.Server; io: SocketServer } {
+export function createServer(deps: Omit<AppDeps, 'emit'> & { socketRecheckMs?: number }): { server: http.Server; io: SocketServer } {
   let io: SocketServer | undefined;
   const app = createApp({ ...deps, emit: (event, payload) => io?.emit(event, payload) });
   const server = http.createServer(app);
-  io = attachSocket(server, makeAuth({ pool: deps.pool, jwtSecret: deps.jwtSecret }), deps.corsOrigins ?? []);
+  io = attachSocket(server, makeAuth({ pool: deps.pool, jwtSecret: deps.jwtSecret }), deps.corsOrigins ?? [], deps.socketRecheckMs);
   return { server, io };
 }

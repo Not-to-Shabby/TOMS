@@ -18,7 +18,6 @@ interface PassengerLine {
 
 interface ReceiptData {
   receipt_token: string;
-  trip_id: string;
   status: 'PAID' | 'UNPAID';
   card_state: string;
   // Set when the fare was paid after the card came back unpaid, so the page can say how it was settled.
