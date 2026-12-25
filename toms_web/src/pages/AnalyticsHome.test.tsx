@@ -58,7 +58,7 @@ describe('AnalyticsHome unaccounted fares', () => {
   it('stays quiet when every fare is accounted for', async () => {
     mockApi([]);
     render(<MemoryRouter><AnalyticsHome /></MemoryRouter>);
-    await screen.findByText('Revenue & Ridership Analytics');
+    await screen.findByRole('heading', { name: 'Analytics' });
     expect(screen.queryByText('Unaccounted fares')).not.toBeInTheDocument();
   });
 });

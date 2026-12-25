@@ -18,6 +18,29 @@ import Login from './pages/Login';
 import { AuthProvider, useAuth } from './lib/auth';
 import './index.css';
 
+const MENU = [
+  { heading: 'Live', pages: [{ to: '/', label: 'Fleet Dashboard', Icon: LayoutDashboard }] },
+  {
+    heading: 'Reports',
+    pages: [
+      { to: '/analytics', label: 'Analytics', Icon: BarChart3 },
+      { to: '/audit', label: 'Audit Logs', Icon: History },
+    ],
+  },
+  {
+    heading: 'Setup',
+    pages: [
+      { to: '/routes', label: 'Route Builder', Icon: MapIcon },
+      { to: '/vehicles', label: 'Fleet Manager', Icon: Bus },
+      { to: '/return-machines', label: 'Return Machines', Icon: KeyRound },
+      { to: '/phones', label: 'Phones', Icon: Smartphone },
+      { to: '/conductors', label: 'Conductors', Icon: Users },
+      { to: '/cards', label: 'Card Registry', Icon: CreditCard },
+      { to: '/fares', label: 'Fare & LTFRB', Icon: FileText },
+    ],
+  },
+];
+
 function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const location = useLocation();
   const { signOut } = useAuth();
@@ -44,50 +67,21 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
     <div id="app-sidebar" className={`glass-panel sidebar${open ? ' sidebar-open' : ''}`}>
       <div style={{ padding: '0 12px 16px 12px', borderBottom: '1px solid var(--border)', marginBottom: '8px' }}>
         <h1 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>TOMS</h1>
-        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Transportation Occupancy Management System</div>
+        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Transportation Occupancy Monitoring System</div>
       </div>
 
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        <Link to="/" style={getLinkStyle('/')} onClick={onNavigate}>
-          <LayoutDashboard size={16} />
-          <span>Fleet Dashboard</span>
-        </Link>
-        <Link to="/routes" style={getLinkStyle('/routes')} onClick={onNavigate}>
-          <MapIcon size={16} />
-          <span>Route Builder</span>
-        </Link>
-        <Link to="/vehicles" style={getLinkStyle('/vehicles')} onClick={onNavigate}>
-          <Bus size={16} />
-          <span>Fleet Manager</span>
-        </Link>
-        <Link to="/return-machines" style={getLinkStyle('/return-machines')} onClick={onNavigate}>
-          <KeyRound size={16} />
-          <span>Return Machines</span>
-        </Link>
-        <Link to="/phones" style={getLinkStyle('/phones')} onClick={onNavigate}>
-          <Smartphone size={16} />
-          <span>Phones</span>
-        </Link>
-        <Link to="/conductors" style={getLinkStyle('/conductors')} onClick={onNavigate}>
-          <Users size={16} />
-          <span>Conductors Directory</span>
-        </Link>
-        <Link to="/cards" style={getLinkStyle('/cards')} onClick={onNavigate}>
-          <CreditCard size={16} />
-          <span>Card Registry</span>
-        </Link>
-        <Link to="/fares" style={getLinkStyle('/fares')} onClick={onNavigate}>
-          <FileText size={16} />
-          <span>Fare & LTFRB</span>
-        </Link>
-        <Link to="/analytics" style={getLinkStyle('/analytics')} onClick={onNavigate}>
-          <BarChart3 size={16} />
-          <span>Revenue Analytics</span>
-        </Link>
-        <Link to="/audit" style={getLinkStyle('/audit')} onClick={onNavigate}>
-          <History size={16} />
-          <span>Audit Logs</span>
-        </Link>
+      <nav aria-label="Main" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {MENU.map(({ heading, pages }) => (
+          <div key={heading} role="group" aria-labelledby={`menu-${heading}`} style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <div id={`menu-${heading}`} style={{ padding: '0 12px 4px', fontSize: '12px', fontWeight: 600, color: 'var(--text-disabled)' }}>{heading}</div>
+            {pages.map(({ to, label, Icon }) => (
+              <Link key={to} to={to} style={getLinkStyle(to)} onClick={onNavigate}>
+                <Icon size={16} />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </div>
+        ))}
       </nav>
 
       <div style={{ marginTop: 'auto', paddingTop: '24px', borderTop: '1px solid var(--border)' }}>

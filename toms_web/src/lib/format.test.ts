@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tripStateText, lastUsedText, discountOrDefault, localToday, categoryLabel, categoryShares, eventLabel, fixAge, pesos, shortId, stopRange } from './format';
+import { channelLabel, hourText, minutesText, tripStateText, lastUsedText, discountOrDefault, localToday, categoryLabel, categoryShares, eventLabel, fixAge, pesos, shortId, stopRange } from './format';
 
 describe('pesos', () => {
   it('formats centavos as pesos', () => {
@@ -30,9 +30,20 @@ describe('stopRange', () => {
 
 describe('labels and ids', () => {
   it('names known events and readable-izes unknown ones', () => {
-    expect(eventLabel('trip_created')).toBe('trip');
-    expect(eventLabel('card_state_changed')).toBe('card state');
-    expect(eventLabel('future_thing')).toBe('future thing');
+    expect(eventLabel('trip_created')).toBe('Boarded');
+    expect(eventLabel('card_state_changed', 'ASSIGNED_PAID')).toBe('Paid');
+    expect(eventLabel('card_state_changed', 'RETURNED')).toBe('Returned');
+    expect(eventLabel('card_state_changed', 'NEW_STATE')).toBe('New state');
+    expect(eventLabel('card_state_changed', null)).toBe('Card changed');
+    expect(eventLabel('future_thing')).toBe('Future thing');
+    expect(channelLabel('sms')).toBe('SMS');
+    expect(channelLabel('pigeon_post')).toBe('Pigeon post');
+  });
+  it('writes hours and durations', () => {
+    expect(hourText(7)).toBe('07:00–08:00');
+    expect(hourText(23)).toBe('23:00–00:00');
+    expect(minutesText(45)).toBe('45 min');
+    expect(minutesText(65)).toBe('1 h 05 min');
   });
   it('shortens ids and tolerates missing ones', () => {
     expect(shortId('0123456789abcdef')).toBe('01234567');

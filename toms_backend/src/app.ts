@@ -7,6 +7,7 @@ import { LoginLimiter, makeAuth, newDeviceCredential, verifyPassword } from './a
 import { fleetStatus, registerDashboardRoutes } from './dashboard';
 import { registerCardRoutes } from './cards';
 import { registerDeviceConfigRoutes } from './deviceConfig';
+import { registerOccupancyRoutes } from './occupancy';
 import { registerFareRoutes, FARES_UPLOAD_DIR } from './fares';
 import { registerReceiptRoutes } from './receipt';
 import { envelopeSchema, ingestEvents } from './ingest';
@@ -268,6 +269,7 @@ export function createApp({
   app.use('/uploads/fares', express.static(FARES_UPLOAD_DIR));
 
   registerDashboardRoutes(app, { pool, admin, tz: reportTimezone });
+  registerOccupancyRoutes(app, { pool, admin, tz: reportTimezone });
   registerCardRoutes(app, { pool, admin, auth });
   registerReturnMachineRoutes(app, { pool, admin, auth, vault: keyVault, fetchLimiter: rmKeyFetchLimiter });
   registerPairingRoutes(app, { pool, admin, jwtSecret, pairLimiter });

@@ -608,7 +608,7 @@ export default function CardRegistry() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                       Active Cards: <strong style={{ color: 'var(--text-primary)' }}>{activeCount}</strong>
-                      {section.capacity ? ` / ${section.capacity} seats` : ` (${section.items.length} total)`}
+                      {section.capacity ? ` · capacity ${section.capacity} passengers` : ` (${section.items.length} total)`}
                     </div>
                     <button
                       onClick={() => openEnrollForVehicle(section.vehicleId)}
@@ -864,10 +864,10 @@ export default function CardRegistry() {
               </label>
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '14px' }}>
-                Card Label / Seat Marker
+                Card Label
                 <input
                   type="text"
-                  placeholder="e.g. Card #01, Seat #12"
+                  placeholder="e.g. Card #01"
                   value={labelInput}
                   onChange={(e) => setLabelInput(e.target.value)}
                   style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}

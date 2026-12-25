@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Calendar, ChevronLeft, ChevronRight, RefreshCw, Eye } from 'lucide-react';
+import { Search, Calendar, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
 import LoadError from '../components/LoadError';
 import { loadErrorMessage } from '../lib/loadError';
-import { eventLabel, partyText, pesos, shortId, tripStops } from '../lib/format';
+import { categoryLabel, channelLabel, eventLabel, partyText, pesos, shortId, tripStops } from '../lib/format';
 
 
 interface LogEvent {
@@ -54,7 +54,7 @@ export default function AuditLogs() {
   const [endDate, setEndDate] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedLog, setSelectedLog] = useState<LogEvent | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
 
   const fetchLogs = (pageToFetch: number = 1, forceSearch?: string) => {
     setLoading(true);
@@ -113,21 +113,8 @@ export default function AuditLogs() {
     }
   };
 
-  const getEventBadgeStyle = (type: string) => {
-    switch (type) {
-      case 'card_state_changed':
-        return { background: 'rgba(16, 185, 129, 0.15)', color: 'var(--success)', border: '1px solid var(--success)' };
-      case 'trip_created':
-        return { background: 'var(--accent-glow)', color: 'var(--text-primary)', border: '1px solid var(--border-strong)' };
-      case 'alarm':
-        return { background: 'rgba(239, 68, 68, 0.15)', color: 'var(--danger)', border: '1px solid var(--danger)' };
-      default:
-        return { background: 'rgba(255, 255, 255, 0.1)', color: 'var(--text-primary)', border: '1px solid var(--border)' };
-    }
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', position: 'relative' }}>
+    <div className="audit-page">
       {exportNote && <div role="status" style={{ color: 'var(--warning)' }}>{exportNote}</div>}
       <header className="glass-panel" style={{ padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
@@ -241,87 +228,63 @@ export default function AuditLogs() {
       </div>
 
       {/* Main Logs Table */}
-      <div className="glass-panel" style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <div className="glass-panel audit-panel">
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <table className="audit-table">
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)', background: 'rgba(0,0,0,0.2)', position: 'sticky', top: 0, zIndex: 1 }}>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Timestamp</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Vehicle</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Device</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Event</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Card UID</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Fare</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600 }}>Stop Range</th>
-                <th style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '13px', fontWeight: 600, textAlign: 'center' }}>Details</th>
+              <tr>
+                <th>Time</th>
+                <th>Vehicle</th>
+                <th>Event</th>
+                <th>Card</th>
+                <th>Fare</th>
+                <th>From – To</th>
+                <th aria-label="Details" />
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading || logs.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '60px', color: 'var(--text-secondary)' }}>
-                    Loading audit trail database...
-                  </td>
-                </tr>
-              ) : logs.length === 0 ? (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '60px', color: 'var(--text-secondary)' }}>
-                    No matching audit log records found.
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '60px', color: 'var(--text-secondary)' }}>
+                    {loading ? 'Loading audit trail database...' : 'No matching audit log records found.'}
                   </td>
                 </tr>
               ) : (
                 logs.map(log => {
-                  const dateStr = new Date(log.timestamp).toLocaleDateString(undefined, { 
+                  const open = openId === log.id;
+                  const toggle = () => setOpenId(open ? null : log.id);
+                  const time = new Date(log.timestamp).toLocaleDateString(undefined, {
                     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
                   });
+                  const label = eventLabel(log.event_type, log.card_state);
                   return (
-                    <tr 
-                      key={log.id} 
-                      style={{ 
-                        borderBottom: '1px solid var(--border)', 
-                        transition: 'background 0.15s',
-                        cursor: 'pointer'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.02)'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                      onClick={() => setSelectedLog(log)}
-                    >
-                      <td style={{ padding: '16px 24px', fontSize: '14px', whiteSpace: 'nowrap' }}>{dateStr}</td>
-                      <td style={{ padding: '16px 24px', whiteSpace: 'nowrap' }}>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{log.vehicle_id ?? 'Unassigned'}</div>
-                      </td>
-                      <td style={{ padding: '16px 24px', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
-                        <div>{log.device_id}</div>
-                        <div style={{ fontSize: '12px' }}>{log.delivery_channel}{log.clock_suspect ? ' · clock?' : ''}</div>
-                      </td>
-                      <td style={{ padding: '16px 24px' }}>
-                        <span style={{ 
-                          padding: '4px 8px', 
-                          borderRadius: '4px', 
-                          fontSize: '11px', 
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          ...getEventBadgeStyle(log.event_type)
-                        }}>
-                          {eventLabel(log.event_type)}{log.card_state ? `: ${log.card_state}` : ''}
-                        </span>
-                      </td>
-                      <td style={{ padding: '16px 24px', fontSize: '14px', fontFamily: 'monospace' }}>{log.nfc_uid || '-'}</td>
-                      <td style={{ padding: '16px 24px', fontSize: '14px', fontWeight: 600, color: 'var(--warning)' }}>
-                        {pesos(log.fare_centavos)}
-                      </td>
-                      <td style={{ padding: '16px 24px', fontSize: '14px', color: 'var(--text-secondary)' }}>
-                        {tripStops(log)}
-                      </td>
-                      <td style={{ padding: '16px 24px', textAlign: 'center' }}>
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); setSelectedLog(log); }}
-                          style={{ background: 'transparent', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
-                        >
-                          <Eye size={18} />
-                        </button>
-                      </td>
-                    </tr>
+                    <Fragment key={log.id}>
+                      <tr className="audit-row" onClick={toggle}>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}>{time}</td>
+                        <td style={{ fontWeight: 600 }}>{log.vehicle_id ?? 'Unassigned'}</td>
+                        <td style={{ fontWeight: 600, color: eventColor(log) }}>{label}</td>
+                        <td className="mono">{log.nfc_uid || '-'}</td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}>{pesos(log.fare_centavos)}</td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{tripStops(log)}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            aria-controls={open ? `log-${log.id}` : undefined}
+                            aria-label={`Details of ${label}, ${time}`}
+                            onClick={(e) => { e.stopPropagation(); toggle(); }}
+                            className="audit-toggle"
+                          >
+                            {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                          </button>
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr id={`log-${log.id}`}>
+                          <td colSpan={7} className="audit-detail-cell"><LogDetails log={log} /></td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })
               )}
@@ -384,101 +347,53 @@ export default function AuditLogs() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Transaction Details Modal */}
-      {selectedLog && (
-        <div style={{ 
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
-          background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
-          display: 'flex', justifyContent: 'center', alignItems: 'center',
-          zIndex: 100
-        }}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '500px', padding: '24px' }}>
-            <h3 style={{ margin: '0 0 16px 0', fontSize: '20px', borderBottom: '1px solid var(--border)', paddingBottom: '12px' }}>
-              Transaction Log Entry Details
-            </h3>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Log ID</span>
-                <span style={{ fontFamily: 'monospace' }}>#{selectedLog.id}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Event ID</span>
-                <span style={{ fontFamily: 'monospace' }}>{shortId(selectedLog.event_id)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Time</span>
-                <span>{new Date(selectedLog.timestamp).toLocaleString()}{selectedLog.clock_suspect ? ' (phone clock looked wrong; server time used)' : ''}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Vehicle</span>
-                <span style={{ fontWeight: 600 }}>{selectedLog.vehicle_id ?? 'Unassigned'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Device / channel</span>
-                <span>{selectedLog.device_id} · {selectedLog.delivery_channel}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Event</span>
-                <span style={{ padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', ...getEventBadgeStyle(selectedLog.event_type) }}>{eventLabel(selectedLog.event_type)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Card UID</span>
-                <span style={{ fontFamily: 'monospace' }}>{selectedLog.nfc_uid ?? '-'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Card ID (QR)</span>
-                <span style={{ fontFamily: 'monospace' }}>{shortId(selectedLog.card_uuid, 13)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Card state</span>
-                <span>{selectedLog.card_state ?? '-'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Passengers</span>
-                <span>{partyText(selectedLog.passengers, selectedLog.passenger_count)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Fare charged</span>
-                <span style={{ fontWeight: 700, color: 'var(--warning)' }}>{pesos(selectedLog.fare_centavos)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Fare computed</span>
-                <span>{pesos(selectedLog.computed_fare_centavos)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Discount</span>
-                <span>{pesos(selectedLog.discount_centavos)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Fare version</span>
-                <span>{selectedLog.fare_version ?? '-'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Stops</span>
-                <span>{tripStops(selectedLog)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Override reason</span>
-                <span>{selectedLog.override_reason ?? '-'}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>GPS</span>
-                <span>{selectedLog.gps_lat !== null && selectedLog.gps_lon !== null ? `${selectedLog.gps_lat.toFixed(5)}, ${selectedLog.gps_lon.toFixed(5)}${selectedLog.gps_accuracy_m !== null ? ` ±${Math.round(selectedLog.gps_accuracy_m)} m` : ''}` : 'no fix'}</span>
-              </div>
-            </div>
+/** Red and amber only for what someone should look at; everything else stays neutral. */
+function eventColor(log: LogEvent): string {
+  if (log.event_type === 'alarm' || log.card_state === 'LOST' || log.card_state === 'RETURNED_UNPAID') return 'var(--danger)';
+  if (log.event_type === 'fare_written_off' || log.event_type === 'conductor_released_unpaid') return 'var(--warning)';
+  return 'var(--text-primary)';
+}
 
-            <button 
-              onClick={() => setSelectedLog(null)} 
-              className="btn-primary" 
-              style={{ width: '100%', marginTop: '24px', padding: '10px' }}
-            >
-              Close Details
-            </button>
-          </div>
+/** Everything about one event that is not in the table, with the raw codes as the phone sent them. */
+function LogDetails({ log }: { log: LogEvent }) {
+  const gps = log.gps_lat !== null && log.gps_lon !== null
+    ? `${log.gps_lat.toFixed(5)}, ${log.gps_lon.toFixed(5)}${log.gps_accuracy_m !== null ? ` ±${Math.round(log.gps_accuracy_m)} m` : ''}`
+    : 'no fix';
+  const isTrip = log.event_type === 'trip_created';
+  const fields: [string, string, boolean?][] = [
+    ['Event code', log.event_type + (log.card_state ? `: ${log.card_state}` : ''), true],
+    ['Full time', new Date(log.timestamp).toLocaleString() + (log.clock_suspect ? ' (phone clock looked wrong; server time used)' : '')],
+    ['Device', log.device_id, true],
+    ['Channel', `${channelLabel(log.delivery_channel)} (${log.delivery_channel})`],
+    ['Passengers', isTrip ? partyText(log.passengers, log.passenger_count) : '-'],
+    ['Discount', log.discount_centavos ? `${pesos(log.discount_centavos)}${log.discount_category_id ? ` (${categoryLabel(log.discount_category_id)})` : ''}` : '-'],
+    ['Fare computed', pesos(log.computed_fare_centavos)],
+    ['Fare version', log.fare_version === null ? '-' : String(log.fare_version)],
+    ['Override reason', log.override_reason ?? '-'],
+    ['GPS', gps],
+    ['Card ID (QR)', shortId(log.card_uuid, 13), true],
+    ['Event ID', `${shortId(log.event_id)} (log #${log.id})`, true],
+  ];
+  return (
+    <dl className="audit-detail">
+      {fields.map(([name, value, mono]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd className={mono ? 'mono' : undefined}>{value}</dd>
+        </div>
+      ))}
+      {isTrip && log.passengers?.length > 0 && (
+        <div style={{ gridColumn: '1 / -1' }}>
+          <dt>Passenger lines</dt>
+          {log.passengers.map((p) => (
+            <dd key={p.categoryId ?? 'regular'}>{p.count} × {categoryLabel(p.categoryId ?? 'regular')}: {pesos(p.fareCentavos, '₱0.00')}</dd>
+          ))}
         </div>
       )}
-    </div>
+    </dl>
   );
 }

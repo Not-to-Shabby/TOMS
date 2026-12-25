@@ -230,7 +230,7 @@ export default function DashboardHome() {
         {(loaded
           ? [
               { label: 'Running', value: `${sum.running}`, of: ` of ${sum.vehicles}` },
-              { label: 'Aboard', value: `${sum.aboard}`, of: sum.seats ? ` of ${sum.seats} seats` : '' },
+              { label: 'Aboard', value: `${sum.aboard}`, of: sum.capacity ? ` · capacity ${sum.capacity}` : '' },
               { label: 'Paid fares today', value: pesoAmount(sum.revenueCentavos), of: '' },
               { label: 'Need attention', value: `${sum.needAttention}`, of: '', alert: sum.needAttention > 0 },
             ]
@@ -366,8 +366,7 @@ export default function DashboardHome() {
             </dd>
           </dl>
           <p style={{ marginTop: 16, fontSize: 13, color: 'var(--text-secondary)' }}>
-            Seats are not recorded one by one. The conductor's phone counts passengers per trip, so this is the number aboard,
-            not who sits where.
+            The conductor's phone counts passengers per trip. This is the number aboard, against the vehicle's passenger capacity.
           </p>
         </Modal>
       )}

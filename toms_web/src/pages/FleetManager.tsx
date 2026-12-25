@@ -211,7 +211,7 @@ export default function FleetManager() {
                     {vehicle.plate_number}
                   </td>
                   <td style={{ padding: '16px 24px', fontWeight: 600 }}>
-                    {vehicle.max_capacity} Seats
+                    {vehicle.max_capacity} passengers
                   </td>
                   <td style={{ padding: '16px 24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: vehicle.assigned_route_name ? 'var(--text-primary)' : 'var(--text-secondary)' }}>

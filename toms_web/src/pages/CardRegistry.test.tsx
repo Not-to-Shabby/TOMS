@@ -86,7 +86,7 @@ describe('CardRegistry loading', () => {
 });
 
 describe('CardRegistry row actions', () => {
-  const active = { ...card(1), status: 'active', nfc_uid: '04A1B2C3', label: 'Seat 5', notes: 'old strap' };
+  const active = { ...card(1), status: 'active', nfc_uid: '04A1B2C3', label: 'Card 5', notes: 'old strap' };
 
   function load(rows: object[] = [active]) {
     vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
@@ -160,10 +160,10 @@ describe('CardRegistry row actions', () => {
     renderPage();
     await openMenu();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit label and notes' }));
-    expect(screen.getByLabelText('Label')).toHaveValue('Seat 5');
+    expect(screen.getByLabelText('Label')).toHaveValue('Card 5');
     await userEvent.clear(screen.getByLabelText('Notes'));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(patch).toHaveBeenCalledWith(`/cards/${active.card_uuid}`, { label: 'Seat 5', notes: null }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(`/cards/${active.card_uuid}`, { label: 'Card 5', notes: null }));
   });
 
   it('opens the history of the chosen card', async () => {

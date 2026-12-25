@@ -366,6 +366,123 @@ body {
   outline-offset: -2px;
 }
 
+/* The table scrolls inside its panel, under the filters. */
+.audit-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100%;
+}
+
+.audit-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Audit log: six short columns that wrap instead of running off the side; the rest is in the row that opens. */
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.audit-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.audit-table th,
+.audit-table td {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.audit-table tr {
+  border-bottom: 1px solid var(--border);
+}
+
+.audit-row {
+  cursor: pointer;
+}
+
+.audit-row:hover {
+  background: var(--bg-hover);
+}
+
+.audit-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.audit-detail-cell {
+  background: var(--bg-dark);
+}
+
+.audit-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 24px;
+  font-size: 13px;
+}
+
+.audit-detail dt {
+  color: var(--text-secondary);
+}
+
+/* Occupancy: one bar per hour, the average drawn over the highest. */
+.hour-chart {
+  display: flex;
+  gap: 4px;
+}
+
+.hour-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.hour-bar > span {
+  display: block;
+  height: 18px;
+  white-space: nowrap;
+}
+
+.hour-bar-area {
+  position: relative;
+  height: 160px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.hour-bar-area span {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 2px 2px 0 0;
+}
+
+.bar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -474,6 +591,26 @@ body {
     white-space: nowrap;
   }
 
+  /* These fit a phone as they are, so they stay real tables. */
+  .app-content .bar-table,
+  .app-content .audit-table {
+    display: table;
+    white-space: normal;
+  }
+
+  /* The filters fill most of a small screen, so here the whole page scrolls. */
+  .audit-page {
+    overflow-y: auto;
+  }
+
+  .audit-panel {
+    flex: none;
+  }
+
+  .hour-chart {
+    gap: 2px;
+  }
+
   .app-content .glass-panel {
     padding-left: 16px !important;
     padding-right: 16px !important;
@@ -497,5 +634,46 @@ body {
   .app-content input[type='text'],
   .app-content input[type='number'] {
     max-width: 100%;
+  }
+}
+
+/* On a phone each audit row is a small block: event and arrow, then time and fare, vehicle and card, from and to. */
+@media (max-width: 600px) {
+  .app-content .audit-table,
+  .audit-table tbody {
+    display: block;
+  }
+
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table .audit-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    padding: 10px 0;
+  }
+
+  .audit-table .audit-row td {
+    padding: 0;
+  }
+
+  .audit-row td:nth-child(3) { order: 1; }
+  .audit-row td:nth-child(7) { order: 2; }
+  .audit-row td:nth-child(1) { order: 3; }
+  .audit-row td:nth-child(5) { order: 4; text-align: right; }
+  .audit-row td:nth-child(2) { order: 5; }
+  .audit-row td:nth-child(4) { order: 6; text-align: right; }
+  .audit-row td:nth-child(6) { order: 7; grid-column: 1 / -1; }
+
+  .audit-table tr:not(.audit-row),
+  .audit-table tr:not(.audit-row) td {
+    display: block;
+  }
+
+  .audit-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

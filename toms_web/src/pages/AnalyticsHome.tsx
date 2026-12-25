@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { TrendingUp, Users, Award, Calendar, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { api, downloadFile } from '../lib/api';
 import LoadError from '../components/LoadError';
+import OccupancySection from '../components/OccupancySection';
 import { loadErrorMessage } from '../lib/loadError';
 import { averagePartySize, categoryLabel, categoryShares, paidShare } from '../lib/format';
 
@@ -104,8 +105,8 @@ export default function AnalyticsHome() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%', overflowY: 'auto', paddingRight: '4px' }}>
       <header className="glass-panel" style={{ padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h2 style={{ fontSize: '28px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Revenue & Ridership Analytics</h2>
-          <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>Historical aggregates, ticket sales, and demographic split</div>
+          <h2 style={{ fontSize: '28px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Analytics</h2>
+          <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>How full the vehicles were, ridership, and fares</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button 
@@ -149,6 +150,8 @@ export default function AnalyticsHome() {
           Money that never reached a payment, a write-off or a receipt, so it is warned in colour and
           every trip behind it is one click away. Zero stays quiet — no panel at all. */}
       <UnaccountedPanel shifts={unaccounted} />
+
+      <OccupancySection days={days} />
 
       {/* Summary KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '24px' }}>
