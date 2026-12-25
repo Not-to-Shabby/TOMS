@@ -17,7 +17,7 @@ interface TickerEvent {
 }
 
 /** A line of the feed, as /audit/logs and the `new_event` socket event both describe it. */
-type FeedRow = FeedEvent & { timestamp?: string | null; effective_at?: string | null; declared_destination_stop_id?: string | null };
+type FeedRow = FeedEvent & { timestamp?: string | null; effective_at?: string | null; declared_destination_stop_id?: string | null; declared_destination_stop_name?: string | null };
 
 const FEED_HISTORY = 20;
 
@@ -168,7 +168,7 @@ export default function DashboardHome() {
         const history = rows.slice(0, FEED_HISTORY).map((r, i) => ({
           id: `h${i}`,
           at: r.timestamp ?? r.effective_at ?? '',
-          message: feedMessage({ ...r, destination_stop_id: r.destination_stop_id ?? r.declared_destination_stop_id ?? null }),
+          message: feedMessage({ ...r, destination_stop_id: r.destination_stop_id ?? r.declared_destination_stop_id ?? null, destination_stop_name: r.declared_destination_stop_name }),
         }));
         // Live rows that arrived while this was loading stay on top.
         setTicker((live) => [...live, ...history].slice(0, 50));

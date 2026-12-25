@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Map as MapIcon, BarChart3, History, Users, Bus, LogOut, CreditCard, FileText, KeyRound, Menu, Smartphone, X } from 'lucide-react';
 import RouteBuilder from './pages/RouteBuilder';
 import DashboardHome from './pages/DashboardHome';
@@ -141,9 +141,8 @@ function AdminShell() {
   );
 }
 
-function App() {
+function AllRoutes() {
   return (
-    <Router>
       <AuthProvider>
         <Routes>
           {/* Public passenger routes (no admin auth required) */}
@@ -155,8 +154,14 @@ function App() {
           <Route path="/*" element={<AdminShell />} />
         </Routes>
       </AuthProvider>
-    </Router>
   );
+}
+
+// A data router, because only that can ask before leaving a page with unsaved changes (useBlocker, Route Builder).
+const router = createBrowserRouter([{ path: '*', element: <AllRoutes /> }]);
+
+function App() {
+  return <RouterProvider router={router} />;
 }
 
 export default App;

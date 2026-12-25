@@ -2,7 +2,7 @@ import type { Express, Request, RequestHandler, Response } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { RateLimiter } from './rateLimit';
-import { OPEN_STATES, OPEN_TRIP_WINDOW_HOURS, RETURNED_STATES, RETURN_GRACE_MINUTES } from './dashboard';
+import { OPEN_STATES, OPEN_TRIP_WINDOW_HOURS, RETURNED_STATES, RETURN_GRACE_MINUTES, STOP_NAMES, stopNameJoins } from './dashboard';
 
 const uuidSchema = z.string().uuid();
 
@@ -144,6 +144,7 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
          t.boarding_stop_id,
          t.declared_destination_stop_id,
          t.actual_destination_stop_id,
+         ${STOP_NAMES},
          t.discount_category_id,
          t.computed_fare_centavos,
          t.fare_centavos,
@@ -169,6 +170,7 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
          fm.discounts AS matrix_discounts
        FROM trip_status t
        JOIN events e ON e.event_id = t.trip_event_id
+       ${stopNameJoins('t')}
        LEFT JOIN vehicles v ON v.id = t.vehicle_id
        LEFT JOIN routes rt ON rt.id = v.assigned_route_id
        LEFT JOIN conductors c ON c.id = v.assigned_conductor_id
@@ -187,7 +189,9 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
     }
 
     const r = rows[0];
-    const destination = r.actual_destination_stop_id || r.declared_destination_stop_id;
+    // A name when there is one, otherwise the id the phone sent.
+    const declared = r.declared_destination_stop_name ?? r.declared_destination_stop_id;
+    const destination = r.actual_destination_stop_id ? (r.actual_destination_stop_name ?? r.actual_destination_stop_id) : declared;
 
     res.json({
       receipt_token: r.receipt_token,
@@ -196,9 +200,9 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
       // Set when the fare was paid after the card came back unpaid (the conductor's fare_recovered),
       // so the page can say how it was settled instead of implying it was paid at boarding.
       fare_recovered: !!r.recovered,
-      boarding_stop: r.boarding_stop_id,
+      boarding_stop: r.boarding_stop_name ?? r.boarding_stop_id,
       destination_stop: destination,
-      declared_destination: r.declared_destination_stop_id,
+      declared_destination: declared,
       is_overridden: !!r.actual_destination_stop_id && r.actual_destination_stop_id !== r.declared_destination_stop_id,
       override_reason: r.override_reason,
       fare_cents: r.fare_centavos,

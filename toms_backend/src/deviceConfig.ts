@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type { Express, Request, Response } from 'express';
 import type { Pool } from 'pg';
 import type { Auth } from './auth';
+import { phonePathId } from './routePlan';
 
 const DISCOUNT_NAMES: Record<string, string> = { student: 'Student', pwd: 'PWD', senior: 'Senior' };
 
@@ -51,18 +52,13 @@ export function registerDeviceConfigRoutes(app: Express, { pool, auth }: { pool:
     const routeId = assigned.route_id as number;
 
     // Several paths: the first one (lowest id) that has stops. Stops saved without a path (the older route
-    // builder) are used only when no path has any.
+    // builder) are used only when no path has any. Shaping points only bend the drawn line and are never sent.
     const stops = (
       await pool.query(
         `SELECT id, name, lat, lon, radius_m FROM route_stops
-         WHERE route_id = $1
-           AND path_id IS NOT DISTINCT FROM COALESCE(
-                 (SELECT p.id FROM route_paths p
-                  WHERE p.route_id = $1 AND EXISTS (SELECT 1 FROM route_stops s WHERE s.path_id = p.id)
-                  ORDER BY p.id LIMIT 1),
-                 NULL)
+         WHERE route_id = $1 AND path_id IS NOT DISTINCT FROM $2::int AND kind = 'stop'
          ORDER BY stop_order, id`,
-        [routeId],
+        [routeId, await phonePathId(pool, routeId)],
       )
     ).rows;
     if (stops.length < 2) {

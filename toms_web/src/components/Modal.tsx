@@ -19,7 +19,8 @@ export default function Modal({ title, onClose, children, width = 460, side = fa
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKey);
-    panel.current?.focus();
+    // A field that took focus itself (autoFocus) keeps it.
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 

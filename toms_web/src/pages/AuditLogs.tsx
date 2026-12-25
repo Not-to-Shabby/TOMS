@@ -4,7 +4,7 @@ import { Search, Calendar, ChevronLeft, ChevronRight, RefreshCw, Eye } from 'luc
 import { api, downloadFile } from '../lib/api';
 import LoadError from '../components/LoadError';
 import { loadErrorMessage } from '../lib/loadError';
-import { eventLabel, partyText, pesos, shortId, stopRange } from '../lib/format';
+import { eventLabel, partyText, pesos, shortId, tripStops } from '../lib/format';
 
 
 interface LogEvent {
@@ -22,6 +22,9 @@ interface LogEvent {
   boarding_stop_id: string | null;
   declared_destination_stop_id: string | null;
   actual_destination_stop_id: string | null;
+  boarding_stop_name?: string | null;
+  declared_destination_stop_name?: string | null;
+  actual_destination_stop_name?: string | null;
   discount_category_id: string | null;
   computed_fare_centavos: number | null;
   fare_centavos: number | null;
@@ -308,7 +311,7 @@ export default function AuditLogs() {
                         {pesos(log.fare_centavos)}
                       </td>
                       <td style={{ padding: '16px 24px', fontSize: '14px', color: 'var(--text-secondary)' }}>
-                        {stopRange(log.boarding_stop_id, log.declared_destination_stop_id, log.actual_destination_stop_id)}
+                        {tripStops(log)}
                       </td>
                       <td style={{ padding: '16px 24px', textAlign: 'center' }}>
                         <button 
@@ -454,7 +457,7 @@ export default function AuditLogs() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Stops</span>
-                <span>{stopRange(selectedLog.boarding_stop_id, selectedLog.declared_destination_stop_id, selectedLog.actual_destination_stop_id)}</span>
+                <span>{tripStops(selectedLog)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px' }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Override reason</span>
