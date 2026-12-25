@@ -101,7 +101,8 @@ describe('a trip is settled only by its own phone or vehicle', () => {
     await board(bus1, id, card, 60_000, 'shift-1');
     await state(bus1, id, card, 'LOST', 30_000);
     const report = async () =>
-      (await request(app).get('/api/shifts/unaccounted').set('Authorization', `Bearer ${admin}`)).body.map((s: { shift_id: string }) => s.shift_id);
+      (await request(app).get('/api/analytics/uncollected').set('Authorization', `Bearer ${admin}`)).body.trips
+        .filter((t: { group: string }) => t.group === 'unaccounted').map((t: { shift_id: string }) => t.shift_id);
 
     await state(bus2, id, card, 'ASSIGNED_PAID');
     await adjust(bus2, 'fare_written_off', id, card);
