@@ -162,6 +162,7 @@ private fun ShiftDetailContent(
             Line("Trips", summary.tripCount.toString())
             Line("Fares charged", peso(summary.faresChargedCentavos))
             Line("Collected", peso(summary.collectedCashCentavos))
+            if (summary.collectedFromCarriedInCentavos > 0) Line("Of this, from the earlier shift", peso(summary.collectedFromCarriedInCentavos))
             if (summary.writtenOffCentavos > 0) Line("Written off", peso(summary.writtenOffCentavos), TomsColors.Bad)
             if (summary.outstandingCentavos > 0) Line("Still to collect", peso(summary.outstandingCentavos), TomsColors.Bad)
             unaccountedWarningText(summary.unknownCentavos)?.let { warning ->

@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -18,9 +19,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import ph.toms.conductor.data.db.CardEntity
 import ph.toms.conductor.data.db.EventEntity
 import ph.toms.conductor.data.db.TomsDatabase
 import ph.toms.conductor.domain.CardState
+import ph.toms.conductor.domain.ShiftHistoryExport
 import ph.toms.conductor.domain.Trip
 import ph.toms.conductor.sync.UploadKick
 
@@ -391,5 +394,140 @@ class ShiftRepositoryTest {
         now += 1
         repo.endShift(b.id, "maria")
         assertEquals("newest first", listOf(b.id, a.id), repo.endedShifts().map { it.id })
+    }
+
+    // ---- paid after the card came back unpaid
+
+    /** A trip of [shiftId] whose card has come back without payment. */
+    private suspend fun returnedUnpaid(shiftId: String, t: Trip) {
+        board(shiftId, t)
+        repo.recordCardState(t.nfcUid, t.cardUuid, t.id, CardState.RETURNED_UNPAID, now, shiftId)
+    }
+
+    private fun recovered() = events().filter { it.type == EventTypes.FARE_RECOVERED }
+
+    @Test fun `paid late writes fare_recovered with the write-off fields, frees the card and counts as collected`() = runBlocking {
+        val s = started(open())
+        val t = trip("1", 1500)
+        returnedUnpaid(s.id, t)
+        val before = kick.count
+
+        assertTrue(repo.recordPaidAfterReturn(t.id, " maria "))
+
+        val event = recovered().single()
+        assertEquals(t.id, event.tripId)
+        assertEquals(s.id, event.shiftId)
+        val payload = json.parseToJsonElement(event.payload).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals(
+            mapOf(
+                "shiftId" to s.id, "tripId" to "1", "cardUuid" to t.cardUuid, "nfcUid" to t.nfcUid, "amountCentavos" to "1500",
+                "reason" to "paid after return", "shiftConductor" to "juan", "actingConductor" to "maria",
+            ),
+            payload,
+        )
+        assertEquals("the payment, then the card becoming available",
+            listOf(EventTypes.FARE_RECOVERED, EventTypes.CARD_STATE_CHANGED), types().takeLast(2))
+        assertEquals(CardState.AVAILABLE, repo.loadCardStates()[t.nfcUid])
+        assertEquals("one upload kick", before + 1, kick.count)
+
+        val summary = repo.endShift(s.id, "juan")!!
+        assertEquals(1500L, summary.collectedCashCentavos)
+        assertEquals(0L, summary.unknownCentavos)
+        assertEquals(0L, summary.outstandingCentavos)
+        assertEquals(0L, summary.writtenOffCentavos)
+        assertTrue(summary.reconciles)
+        assertEquals(1500L, repo.frozenSummary(s.id)!!.collectedCashCentavos)
+        val export = ShiftHistoryExport.build(repo.endedShifts().single(), repo.frozenSummary(s.id)!!, repo.tripsOfShift(s.id))
+        val line = json.parseToJsonElement(export).jsonObject["trips"]!!.jsonArray.single().jsonObject
+        assertEquals("collected", line["settlement"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a second call records nothing, also from a repository made after a restart`() = runBlocking {
+        val s = started(open())
+        val t = trip("1", 1500)
+        returnedUnpaid(s.id, t)
+        assertTrue(repo.recordPaidAfterReturn(t.id, "juan"))
+        val count = events().size
+
+        assertFalse(repo.recordPaidAfterReturn(t.id, "juan"))
+        assertFalse(TripRepository(db, deviceId = "dev-1", clock = { now }).recordPaidAfterReturn(t.id, "juan"))
+
+        assertEquals(count, events().size)
+        assertEquals(1, recovered().size)
+    }
+
+    @Test fun `a failure between the two writes leaves nothing behind, and it can be done again after a restart`() = runBlocking {
+        val s = started(open())
+        val t = trip("1", 1500)
+        returnedUnpaid(s.id, t)
+        val count = events().size
+        var made = 0
+        val dying = TripRepository(db, deviceId = "dev-1", newEventId = { if (made++ == 0) "dying-1" else error("process died") }, clock = { now })
+
+        assertTrue(runCatching { dying.recordPaidAfterReturn(t.id, "juan") }.isFailure)
+        assertEquals("the payment event was rolled back", count, events().size)
+        assertEquals(CardState.RETURNED_UNPAID, repo.loadCardStates()[t.nfcUid])
+
+        assertTrue(repo.recordPaidAfterReturn(t.id, "juan"))
+        assertEquals(1, recovered().size)
+    }
+
+    @Test fun `a written-off trip is refused and stays written off`() = runBlocking {
+        val s = started(open())
+        val t = trip("1", 1500)
+        returnedUnpaid(s.id, t)
+        assertTrue(repo.writeOffAndRelease(s.id, t.id, "juan"))
+        val count = events().size
+
+        assertFalse(repo.recordPaidAfterReturn(t.id, "juan"))
+        // Even if the card were somehow still marked as returned unpaid, the recorded write-off refuses it.
+        db.cards().upsert(CardEntity(t.nfcUid, t.cardUuid, CardState.RETURNED_UNPAID.name, t.id, now))
+        assertFalse(repo.recordPaidAfterReturn(t.id, "juan"))
+
+        assertEquals(count, events().size)
+        assertEquals(1500L, repo.summaryFor(s.id).writtenOffCentavos)
+        assertEquals(0L, repo.summaryFor(s.id).collectedCashCentavos)
+    }
+
+    @Test fun `only a returned-unpaid card with a shift open can be paid late`() = runBlocking {
+        val s = started(open())
+        val unpaid = trip("1")
+        val paid = trip("2")
+        board(s.id, unpaid)
+        board(s.id, paid); pay(s.id, paid)
+        val count = events().size
+        assertFalse("still with the passenger", repo.recordPaidAfterReturn(unpaid.id, "juan"))
+        assertFalse("already paid", repo.recordPaidAfterReturn(paid.id, "juan"))
+        assertFalse("no such trip", repo.recordPaidAfterReturn("nope", "juan"))
+        assertEquals(count, events().size)
+
+        repo.recordCardState(unpaid.nfcUid, unpaid.cardUuid, unpaid.id, CardState.RETURNED_UNPAID, now, s.id)
+        repo.endShift(s.id, "juan")
+        val ended = events().size
+        assertFalse("no shift to hold the money", repo.recordPaidAfterReturn(unpaid.id, "juan"))
+        assertEquals(ended, events().size)
+    }
+
+    @Test fun `a trip from an earlier shift counts in the shift that collected it, shown separately`() = runBlocking {
+        val first = started(open("juan"))
+        val old = trip("1", 1500)
+        returnedUnpaid(first.id, old)
+        val frozen = repo.endShift(first.id, "juan")!!
+
+        now += 60_000
+        val second = started(open("maria"))
+        val own = trip("2", 800)
+        board(second.id, own); pay(second.id, own)
+        assertTrue(repo.recordPaidAfterReturn(old.id, "maria"))
+
+        assertEquals(second.id, recovered().single().shiftId)
+        val summary = repo.summaryFor(second.id)
+        assertEquals(2300L, summary.collectedCashCentavos)
+        assertEquals(800L, summary.collectedOwnCentavos)
+        assertEquals(1500L, summary.collectedFromCarriedInCentavos)
+        assertEquals("not part of this shift's own fares", 800L, summary.faresChargedCentavos)
+        assertTrue(summary.reconciles)
+        assertEquals("the ended shift's figures are not rewritten", frozen, repo.frozenSummary(first.id))
+        assertEquals("nor does it count the money if worked out again", 0L, repo.summaryFor(first.id).collectedCashCentavos)
     }
 }

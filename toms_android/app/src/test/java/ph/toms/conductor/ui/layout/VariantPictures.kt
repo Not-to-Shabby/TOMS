@@ -91,9 +91,9 @@ class VariantPictures {
                         )
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                             if (state.tab == Tab.Board) {
-                                BoardScreen(state, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, variant = state.layout)
+                                BoardScreen(state, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, variant = state.layout)
                             } else {
-                                CollectScreen(state, {}, {}, {}, {}, {}, variant = state.layout)
+                                CollectScreen(state, {}, {}, {}, {}, {}, {}, variant = state.layout)
                             }
                         }
                         TabBar(state) {}

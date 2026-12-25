@@ -27,6 +27,7 @@ import ph.toms.conductor.data.TripRepository
 import ph.toms.conductor.data.db.PendingEvent
 import ph.toms.conductor.data.db.TomsDatabase
 import ph.toms.conductor.domain.CardState
+import ph.toms.conductor.feedback.Cue
 import ph.toms.conductor.feedback.RecordingFeedback
 import ph.toms.conductor.location.LocationTracker
 import ph.toms.conductor.nfc.CardRead
@@ -61,6 +62,8 @@ class ShiftFlowTest {
     private lateinit var vm: ConductorViewModel
     private lateinit var syncVm: SyncViewModel
     private val uploader = FakeUploader()
+    private lateinit var link: FakeReturnMachineLink
+    private val feedback = RecordingFeedback()
     private var eventSeq = 0
     private var shiftSeq = 0
 
@@ -91,9 +94,9 @@ class ShiftFlowTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, TomsDatabase::class.java).allowMainThreadQueries().build()
         repo = TripRepository(db, "dev-1", newEventId = { "evt-${eventSeq++}" }, newShiftId = { "shift-${shiftSeq++}" })
-        val fakeLink = FakeReturnMachineLink()
+        val fakeLink = FakeReturnMachineLink().also { link = it }
         vm = ConductorViewModel(
-            repo, LocationTracker(context), RecordingFeedback(), MemorySettings(Handedness.Right),
+            repo, LocationTracker(context), feedback, MemorySettings(Handedness.Right),
             Config(), NoCardSync(), ConfigRefresher(repo, FakeConfigSync()), fakeLink, ShiftServiceController.None, FakeDeviceStatusReporter(), RealRmReadIntake(repo, db, fakeLink), FakeRmKeyEnrolment(), InitialConfig(TestConfig.config),
         )
         syncVm = SyncViewModel(repo, Config(), OutboxFlusher(db.outbox(), uploader), FakeUplinkManager())
@@ -412,5 +415,72 @@ class ShiftFlowTest {
         val mariaSummary = runBlocking { repo.summaryFor(vm.state.value.shift!!.id) }
         assertTrue(mariaSummary.collectedFromCarriedInCentavos > 0)
         assertEquals(mariaSummary.collectedCashCentavos, mariaSummary.collectedFromCarriedInCentavos)
+    }
+
+    // ---- paid after the card came back unpaid
+
+    /** Boards [uid] and returns its card without payment, waiting until that is stored. */
+    private fun returnUnpaid(uid: String, at: Long): String {
+        tap(uid, at)
+        val id = startedTripId()
+        vm.returnCard(id)
+        settle { events().any { it.tripId == id && it.cardState == CardState.RETURNED_UNPAID.name } }
+        return id
+    }
+
+    @Test fun `a double tap on Paid now records one payment, clears the alarm once and counts the money`() {
+        startShift()
+        val id = returnUnpaid(cardA, 10_000)
+        val fare = vm.state.value.openTrips.single().trip.fareCentavos.toLong()
+
+        feedback.cues.clear()
+        vm.paidAfterReturn(id)
+        vm.paidAfterReturn(id)
+        vm.clearAlarm(id) // while the payment is still being written
+        settle { vm.state.value.openTrips.isEmpty() }
+        drainWrites()
+
+        assertEquals(1, typeCount(EventTypes.FARE_RECOVERED))
+        assertEquals(1, events().count { it.tripId == id && it.cardState == CardState.AVAILABLE.name })
+        assertEquals("the second tap is ignored, not answered with a refusal", listOf(Cue.Done), feedback.cues)
+        assertEquals(1, link.alarmClearCalls)
+        assertEquals(CardState.AVAILABLE, (vm.state.value.result as BoardResult.Started).state)
+
+        openPrompt()
+        assertEquals(0, vm.state.value.endPrompt!!.unpaidCount)
+        vm.confirmEndShift(writeOff = false)
+        settle { vm.state.value.endedSummary != null }
+        assertEquals(fare, vm.state.value.endedSummary!!.collectedCashCentavos)
+        assertEquals(0L, vm.state.value.endedSummary!!.unknownCentavos)
+    }
+
+    @Test fun `Clear alarm without payment records no payment and stays unaccounted`() {
+        startShift()
+        val id = returnUnpaid(cardA, 10_000)
+        vm.clearAlarm(id)
+        settle { events().any { it.cardState == CardState.AVAILABLE.name } }
+        vm.paidAfterReturn(id) // the trip is no longer offered
+        drainWrites()
+
+        assertEquals(0, typeCount(EventTypes.FARE_RECOVERED))
+        assertEquals(1, link.alarmClearCalls)
+        openPrompt()
+        vm.confirmEndShift(writeOff = false)
+        settle { vm.state.value.endedSummary != null }
+        assertEquals(0L, vm.state.value.endedSummary!!.collectedCashCentavos)
+        assertTrue(vm.state.value.endedSummary!!.unknownCentavos > 0)
+    }
+
+    @Test fun `Paid now on a card that did not come back changes nothing`() {
+        startShift()
+        tap(cardA, 10_000)
+        val id = startedTripId()
+        settle { events().any { it.tripId == id } }
+        vm.paidAfterReturn(id)
+        drainWrites()
+
+        assertEquals(0, typeCount(EventTypes.FARE_RECOVERED))
+        assertEquals(0, link.alarmClearCalls)
+        assertEquals(CardState.ASSIGNED_UNPAID, vm.state.value.openTrips.single().state)
     }
 }

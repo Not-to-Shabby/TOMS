@@ -57,6 +57,7 @@ fun CollectScreen(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
     variant: LayoutVariant = LayoutVariant.A,
 ) {
@@ -82,7 +83,7 @@ fun CollectScreen(
                     items(group, key = { it.trip.id }) { open ->
                         CompactCollectRow(
                             open, focused = open.trip.id == state.focusTripId, nameOf, cardNumberLine(state.config.approvedCards, open.trip),
-                            state.handedness, onPaid, onCalc, onReturn, onClearAlarm, onLost,
+                            state.handedness, onPaid, onCalc, onReturn, onClearAlarm, onPaidNow, onLost,
                         )
                     }
                 }
@@ -90,7 +91,7 @@ fun CollectScreen(
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 items(state.openTrips, key = { it.trip.id }) { open ->
-                    CollectRow(open, focused = open.trip.id == state.focusTripId, nameOf, cardNumberLine(state.config.approvedCards, open.trip), onPaid, onCalc, onReturn, onClearAlarm, onLost)
+                    CollectRow(open, focused = open.trip.id == state.focusTripId, nameOf, cardNumberLine(state.config.approvedCards, open.trip), onPaid, onCalc, onReturn, onClearAlarm, onPaidNow, onLost)
                 }
             }
         }
@@ -108,11 +109,14 @@ private fun CollectRow(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
 ) {
     val (words, status) = stateWords(open.state)
     var confirmLost by remember { mutableStateOf(false) }
     if (confirmLost) ConfirmMarkLostDialog(onConfirm = { confirmLost = false; onLost(open.trip) }, onDismiss = { confirmLost = false })
+    var confirmPaidNow by remember { mutableStateOf(false) }
+    if (confirmPaidNow) ConfirmPaidNowDialog(open.trip, onConfirm = { confirmPaidNow = false; onPaidNow(open.trip) }, onDismiss = { confirmPaidNow = false })
     Column(
         Modifier.fillMaxWidth()
             .background(TomsColors.Surface, RoundedCornerShape(12.dp))
@@ -137,7 +141,10 @@ private fun CollectRow(
                 // Not offered on a paid card: the money is already collected, the only step left is the
                 // physical return, and losing a paid card is an office matter, not a shift action.
                 CardState.ASSIGNED_PAID -> BigButton("Card returned", { onReturn(open.trip) }, Modifier.weight(1f))
-                CardState.RETURNED_UNPAID -> BigButton("Clear alarm", { onClearAlarm(open.trip) }, Modifier.weight(1f))
+                CardState.RETURNED_UNPAID -> {
+                    BigButton("Paid now", { confirmPaidNow = true }, Modifier.weight(1f))
+                    QuietButton("Clear alarm", { onClearAlarm(open.trip) }, Modifier.weight(1f))
+                }
                 else -> Unit
             }
         }

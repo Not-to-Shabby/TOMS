@@ -700,7 +700,53 @@ class ConductorViewModel @Inject constructor(
      *  until reconciliation; the state machine refuses to mark anything but a card still on a trip. */
     fun markLost(tripId: String) = apply(tripId, CardEvent.MARK_LOST)
 
+    /** Trips whose late payment is being written, so nothing else acts on them until it is done. */
+    private val recordingPaid = HashSet<String>()
+
+    /**
+     * "Paid now" on a card that came back unpaid, after the confirm step. The screen and the Return Machine are told only once
+     * the payment is stored, and the machine gets the same alarm clear as for "Clear alarm".
+     */
+    fun paidAfterReturn(tripId: String) {
+        val key = tripByCard.values.firstOrNull { it.id == tripId }?.nfcUid ?: return
+        if (!recordingPaid.add(tripId)) return
+        viewModelScope.launch {
+            if (trips.recordPaidAfterReturn(tripId, actor)) {
+                rmLink.sendAlarmClear()
+                cardStates[key] = CardState.AVAILABLE
+                tripByCard.remove(key)
+                feedback.play(Cue.Done)
+                rmLink.sendStateUpdate(
+                    tableVersion = System.currentTimeMillis(),
+                    snapshot = false,
+                    entries = listOf(RmProtocol.StateEntry(key, RmProtocol.cardStateToStatus(CardState.AVAILABLE))),
+                )
+                showOnResult(tripId, CardState.AVAILABLE)
+                refreshOpen()
+            } else {
+                feedback.play(Cue.Refused)
+            }
+            recordingPaid.remove(tripId)
+        }
+    }
+
+    /**
+     * If the result on screen is this trip, show what just happened to it. Both a trip just started and one opened by tapping
+     * its card are shown, so Paid and Return always show on the Board.
+     */
+    private fun showOnResult(tripId: String, state: CardState) = _state.update {
+        val shown = it.result
+        it.copy(
+            result = when {
+                shown is BoardResult.Started && shown.trip.id == tripId -> shown.copy(state = state)
+                shown is BoardResult.Existing && shown.trip.id == tripId -> shown.copy(state = state)
+                else -> shown
+            },
+        )
+    }
+
     fun clearAlarm(tripId: String) {
+        if (tripId in recordingPaid) return
         rmLink.sendAlarmClear()
         apply(tripId, CardEvent.CONDUCTOR_RESOLVE)
     }
@@ -726,18 +772,7 @@ class ConductorViewModel @Inject constructor(
                     snapshot = false,
                     entries = listOf(RmProtocol.StateEntry(key, RmProtocol.cardStateToStatus(finalState))),
                 )
-                // If the result on screen is this trip, show what just happened to it. Both a trip just started
-                // and one opened by tapping its card are shown, so Paid and Return always show on the Board.
-                _state.update {
-                    val shown = it.result
-                    it.copy(
-                        result = when {
-                            shown is BoardResult.Started && shown.trip.id == tripId -> shown.copy(state = steps.first())
-                            shown is BoardResult.Existing && shown.trip.id == tripId -> shown.copy(state = steps.first())
-                            else -> shown
-                        },
-                    )
-                }
+                showOnResult(tripId, steps.first())
                 refreshOpen()
                 // Tagged with the shift open now, so a payment counts in the shift where it happens.
                 val shiftId = _state.value.shift?.id
