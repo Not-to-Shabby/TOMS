@@ -58,7 +58,7 @@ export function totals(fleet: FleetStatus[], now = Date.now()) {
     running: active.length,
     vehicles: fleet.length,
     aboard: fleet.reduce((n, b) => n + (b.occupancy_now || 0), 0),
-    seats: active.reduce((n, b) => n + (b.max_capacity || 0), 0),
+    capacity: active.reduce((n, b) => n + (b.max_capacity || 0), 0),
     revenueCentavos: fleet.reduce((n, b) => n + (b.daily_revenue || 0), 0),
     needAttention: fleet.filter((b) => attention(b, now) !== 'none').length,
   };

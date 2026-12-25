@@ -126,7 +126,7 @@ describe('CardActionDialog', () => {
 });
 
 describe('CardEditDialog', () => {
-  const card = { card_uuid: 'u1', serial: 'TOMS-0001', label: 'Seat 5', notes: 'old' };
+  const card = { card_uuid: 'u1', serial: 'TOMS-0001', label: 'Card 5', notes: 'old' };
 
   it('keeps Save off until something changes', async () => {
     render(<CardEditDialog card={card} onDone={vi.fn()} onClose={vi.fn()} />);
@@ -142,7 +142,7 @@ describe('CardEditDialog', () => {
     await userEvent.clear(screen.getByLabelText('Notes'));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(patch).toHaveBeenCalledWith('/cards/u1', { label: 'Seat 5', notes: null });
+    expect(patch).toHaveBeenCalledWith('/cards/u1', { label: 'Card 5', notes: null });
   });
 
   it('shows a save error', async () => {

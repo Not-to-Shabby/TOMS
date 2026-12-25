@@ -32,13 +32,59 @@ export function shortId(id: string | null | undefined, length = 8): string {
   return id ? id.slice(0, length) : '-';
 }
 
-const LABELS: Record<string, string> = {
-  trip_created: 'trip',
-  card_state_changed: 'card state',
+const EVENT_LABELS: Record<string, string> = {
+  trip_created: 'Boarded',
+  shift_started: 'Shift started',
+  shift_ended: 'Shift ended',
+  fare_recovered: 'Paid late',
+  fare_written_off: 'Fare written off',
+  conductor_released_unpaid: 'Card released unpaid',
+  rm_stored_read: 'Return Machine: stored card read',
+  rm_unverified: 'Return Machine: payment not checked',
+  rm_lost_gap: 'Return Machine: card reads lost',
+  rm_late_replies: 'Return Machine: late replies',
 };
 
-export function eventLabel(type: string): string {
-  return LABELS[type] ?? type.replace(/_/g, ' ');
+const CARD_STATE_LABELS: Record<string, string> = {
+  AVAILABLE: 'Card free again',
+  ASSIGNED_UNPAID: 'Not paid yet',
+  ASSIGNED_PAID: 'Paid',
+  RETURNED: 'Returned',
+  RETURNED_UNPAID: 'Returned unpaid',
+  LOST: 'Card lost',
+};
+
+const CHANNEL_LABELS: Record<string, string> = {
+  data_a: 'Main data connection',
+  data_b: 'Second data connection',
+  sms: 'SMS',
+  late_sync: 'Late sync',
+};
+
+/** An unknown code is still shown, as readable words, so a newer phone's events are never hidden. */
+const words = (code: string) => {
+  const s = code.replace(/_/g, ' ').toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** An event in plain words. A card change is named after what the card became. */
+export function eventLabel(type: string, cardState?: string | null): string {
+  if (type === 'card_state_changed') return cardState ? CARD_STATE_LABELS[cardState] ?? words(cardState) : 'Card changed';
+  return EVENT_LABELS[type] ?? words(type);
+}
+
+export const channelLabel = (channel: string): string => CHANNEL_LABELS[channel] ?? words(channel);
+
+/** 7 is "07:00–08:00". */
+export function hourText(hour: number): string {
+  const h = (n: number) => `${String(n % 24).padStart(2, '0')}:00`;
+  return `${h(hour)}–${h(hour + 1)}`;
+}
+
+/** "45 min", "1 h 05 min". */
+export function minutesText(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
 }
 
 /** "3 min ago" style age for a GPS fix. Returns null when there is no fix. */

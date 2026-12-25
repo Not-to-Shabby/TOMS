@@ -174,7 +174,7 @@ export default function FareSettings() {
       </header>
 
       {/* Route Switcher */}
-      <div className="glass-panel" style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div className="glass-panel" style={{ padding: '16px 24px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '16px' }}>
         <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)' }}>Route Selection:</span>
         <select
           value={selectedRouteId ?? ''}
@@ -197,7 +197,7 @@ export default function FareSettings() {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(400px, 1fr) minmax(360px, 1fr)', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: '24px' }}>
         {/* Fare Matrix Configuration Form */}
         <div className="glass-panel" style={{ padding: '24px' }}>
           <h3 style={{ margin: '0 0 16px 0', fontSize: '18px', borderBottom: '1px solid var(--border)', paddingBottom: '12px' }}>
@@ -205,7 +205,7 @@ export default function FareSettings() {
           </h3>
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px' }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px' }}>
                 Base Fare (PHP) *
                 <input
@@ -213,7 +213,7 @@ export default function FareSettings() {
                   step="0.25"
                   value={baseFare}
                   onChange={(e) => setBaseFare(e.target.value)}
-                  style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   required
                 />
               </label>
@@ -225,13 +225,13 @@ export default function FareSettings() {
                   step="0.1"
                   value={baseDistanceKm}
                   onChange={(e) => setBaseDistanceKm(e.target.value)}
-                  style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   required
                 />
               </label>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '16px' }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px' }}>
                 Per-Km Surcharge (PHP) *
                 <input
@@ -239,7 +239,7 @@ export default function FareSettings() {
                   step="0.25"
                   value={perKmFare}
                   onChange={(e) => setPerKmFare(e.target.value)}
-                  style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   required
                 />
               </label>
@@ -249,7 +249,7 @@ export default function FareSettings() {
                 <select
                   value={roundingStep}
                   onChange={(e) => setRoundingStep(e.target.value)}
-                  style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                 >
                   <option value="100">Nearest Whole Peso (₱1.00)</option>
                   <option value="50">Nearest 50 Centavos (₱0.50)</option>
@@ -260,14 +260,14 @@ export default function FareSettings() {
 
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px' }}>
               <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', color: 'var(--text-secondary)' }}>Statutory Discounts (%)</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
                   Student
                   <input
                     type="number"
                     value={studentDiscount}
                     onChange={(e) => setStudentDiscount(e.target.value)}
-                    style={{ padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                    style={{ width: '100%', padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
@@ -276,7 +276,7 @@ export default function FareSettings() {
                     type="number"
                     value={pwdDiscount}
                     onChange={(e) => setPwdDiscount(e.target.value)}
-                    style={{ padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                    style={{ width: '100%', padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
@@ -285,7 +285,7 @@ export default function FareSettings() {
                     type="number"
                     value={seniorDiscount}
                     onChange={(e) => setSeniorDiscount(e.target.value)}
-                    style={{ padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                    style={{ width: '100%', padding: '8px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                   />
                 </label>
               </div>
@@ -299,7 +299,7 @@ export default function FareSettings() {
                   placeholder="e.g. LTFRB Memorandum Circular No. 2023-045"
                   value={orderReference}
                   onChange={(e) => setOrderReference(e.target.value)}
-                  style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text-primary)' }}
                 />
               </label>
             </div>
@@ -310,7 +310,7 @@ export default function FareSettings() {
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 onChange={handleFileChange}
-                style={{ padding: '10px', background: 'var(--bg-dark)', border: '1px dashed var(--border)', borderRadius: '6px', color: 'var(--text-primary)', cursor: 'pointer' }}
+                style={{ width: '100%', padding: '10px', background: 'var(--bg-dark)', border: '1px dashed var(--border)', borderRadius: '6px', color: 'var(--text-primary)', cursor: 'pointer' }}
               />
             </label>
 

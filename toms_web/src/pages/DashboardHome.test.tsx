@@ -159,7 +159,7 @@ describe('DashboardHome', () => {
     await screen.findByRole('button', { name: /BUS-1/ });
     const figures = screen.getByLabelText('Today');
     expect(figures).toHaveTextContent('Running1 of 2');
-    expect(figures).toHaveTextContent('Aboard14 of 14 seats');
+    expect(figures).toHaveTextContent('Aboard14 · capacity 14');
     expect(figures).toHaveTextContent('₱124.45');
     expect(figures).toHaveTextContent('Need attention1');
   });
@@ -175,13 +175,13 @@ describe('DashboardHome', () => {
     expect(dialog).toHaveTextContent('9 of 14');
   });
 
-  it('never draws a grid of "Empty" seats, and says seats are not recorded', async () => {
+  it('never draws a grid of "Empty" seats, and says how passengers are counted', async () => {
     serve([bus()]);
     render(<DashboardHome />);
     fireEvent.click(await screen.findByRole('button', { name: /BUS-1/ }));
     const dialog = screen.getByRole('dialog', { name: 'BUS-1' });
     expect(within(dialog).queryByText('Empty')).toBeNull();
-    expect(dialog).toHaveTextContent('Seats are not recorded one by one');
+    expect(dialog).toHaveTextContent('counts passengers per trip');
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
