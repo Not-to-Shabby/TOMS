@@ -36,6 +36,18 @@ class FakeReturnMachineLink : ReturnMachineLink {
     private val _connectionState = MutableStateFlow<RmConnectionState>(RmConnectionState.Disconnected)
     override val connectionState: StateFlow<RmConnectionState> = _connectionState.asStateFlow()
 
+    private val _machineCandidate = MutableStateFlow<RmMachineCandidate?>(null)
+    override val machineCandidate: StateFlow<RmMachineCandidate?> = _machineCandidate.asStateFlow()
+    private val _rememberedMachine = MutableStateFlow<String?>(null)
+    override val rememberedMachine: StateFlow<String?> = _rememberedMachine.asStateFlow()
+
+    /** Which machines count as remembered and bonded. */
+    var trustedMachine: (String) -> Boolean = { true }
+    override fun isTrustedMachine(address: String): Boolean = trustedMachine(address)
+    override fun confirmMachine() { _machineCandidate.value = null }
+    override fun rejectMachine() { _machineCandidate.value = null }
+    override fun changeMachine() { _rememberedMachine.value = null }
+
     private val _lastHeartbeat = MutableStateFlow<RmProtocol.Heartbeat?>(null)
     override val lastHeartbeat: StateFlow<RmProtocol.Heartbeat?> = _lastHeartbeat.asStateFlow()
 

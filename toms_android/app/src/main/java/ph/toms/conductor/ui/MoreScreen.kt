@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import ph.toms.conductor.settings.Handedness
+import ph.toms.conductor.settings.sameServer
 import ph.toms.conductor.sync.NO_SERVER_MESSAGE
 import ph.toms.conductor.sync.UplinkState
 import ph.toms.conductor.ui.layout.LayoutVariant
@@ -51,6 +52,7 @@ fun MoreScreen(
     onHand: (Handedness) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit = {},
     onServerUrl: (String) -> Unit = {},
+    checkServerUrl: (String) -> String? = { it },
     onDeviceToken: (String?) -> Unit = {},
     onUploadNow: () -> Unit = {},
     onRetryRefused: () -> Unit = {},
@@ -60,33 +62,80 @@ fun MoreScreen(
     onReaderChoice: (ph.toms.conductor.reader.ReaderChoice) -> Unit = {},
     onReaderRetry: () -> Unit = {},
     onForgetOldPairing: () -> Unit = {},
+    onChangeMachine: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onEnrol: () -> Unit = {},
     onLayout: (LayoutVariant) -> Unit = {},
     usabilityCsv: () -> String = { "" },
 ) {
     var editUrl by remember { mutableStateOf<String?>(null) }
+    var confirmChange by remember { mutableStateOf(false) }
+    var confirmUrl by remember { mutableStateOf<String?>(null) }
     var editToken by remember { mutableStateOf<String?>(null) }
 
     editUrl?.let { current ->
         var input by remember { mutableStateOf(current) }
+        var refused by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editUrl = null },
             title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Server URL") },
             text = {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text("e.g. http://127.0.0.1:3000") },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it; refused = false },
+                        label = { Text("e.g. https://toms.example.com") },
+                        singleLine = true,
+                    )
+                    if (refused) Text("That address cannot be used. Enter it like https://toms.example.com.", color = TomsColors.Bad)
+                }
             },
             confirmButton = {
-                TextButton(onClick = { onServerUrl(input); editUrl = null }) { Text("Save") }
+                TextButton(
+                    onClick = {
+                        val checked = checkServerUrl(input)
+                        when {
+                            checked == null -> refused = true
+                            sync.isEnrolled && sync.serverUrl.isNotBlank() && !sameServer(sync.serverUrl, checked) -> {
+                                confirmUrl = checked
+                                editUrl = null
+                            }
+                            else -> {
+                                onServerUrl(checked)
+                                editUrl = null
+                            }
+                        }
+                    },
+                ) { Text("Save") }
             },
             dismissButton = {
                 TextButton(onClick = { editUrl = null }) { Text("Cancel") }
             },
+        )
+    }
+
+    confirmUrl?.let { address ->
+        AlertDialog(
+            onDismissRequest = { confirmUrl = null },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Change server?") },
+            text = {
+                Text(
+                    "This phone will need enrolling again. Unsent events and the open shift are kept. " +
+                        "Unsent events will upload to the new server once the phone is enrolled there.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { onServerUrl(address); confirmUrl = null }) { Text("Change server") } },
+            dismissButton = { TextButton(onClick = { confirmUrl = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmChange) {
+        AlertDialog(
+            onDismissRequest = { confirmChange = false },
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Change Return Machine?") },
+            text = { Text("This phone will stop using its current Return Machine and ask you to confirm the next one it finds.") },
+            confirmButton = { TextButton(onClick = { onChangeMachine(); confirmChange = false }) { Text("Change") } },
+            dismissButton = { TextButton(onClick = { confirmChange = false }) { Text("Cancel") } },
         )
     }
 
@@ -283,6 +332,9 @@ fun MoreScreen(
         // Pairing problems come first: while the phone is not securely paired the machine refuses its writes, whatever the key says.
         state.rmPairingNotice?.let { notice ->
             Text(notice.text, style = MaterialTheme.typography.bodyMedium, color = TomsColors.Bad)
+        }
+        if (state.rmRemembered != null) {
+            QuietButton("Change Return Machine", { confirmChange = true }, Modifier.fillMaxWidth())
         }
         if (state.rmStaleBond) {
             val context = androidx.compose.ui.platform.LocalContext.current

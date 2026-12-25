@@ -1,5 +1,8 @@
 package ph.toms.conductor.ui
 
+import ph.toms.conductor.BuildConfig
+import ph.toms.conductor.enrol.EnrolQr
+import ph.toms.conductor.enrol.ServerPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -128,6 +131,18 @@ class SyncViewModel @Inject constructor(
         }
     }
 
-    fun updateServerUrl(url: String) = deviceConfig.setServerUrl(url)
+    /** Debug builds may use an http server; release builds never. Overridable so a test can run both. */
+    internal var serverPolicy: ServerPolicy = ServerPolicy(allowHttp = BuildConfig.DEBUG)
+
+    /** The address typed on More, ready to store: "" clears it, null means it is not acceptable. */
+    fun checkServerUrl(typed: String): String? =
+        if (typed.isBlank()) "" else EnrolQr.parseTypedServer(typed, serverPolicy)?.url
+
+    /** False, and nothing changes, when the address is not acceptable. */
+    fun updateServerUrl(url: String): Boolean {
+        val checked = checkServerUrl(url) ?: return false
+        deviceConfig.setServerUrl(checked)
+        return true
+    }
     fun updateDeviceToken(token: String?) = deviceConfig.setDeviceToken(token)
 }

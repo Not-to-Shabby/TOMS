@@ -1,5 +1,6 @@
 package ph.toms.conductor.ui
 
+import androidx.compose.material3.TextButton
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -205,6 +206,16 @@ fun ConductorApp(
             onCancel = if (state.blockedBy != null) vm::abandonBlockedStart else vm::dismissEndPrompt,
         )
     }
+    state.rmCandidate?.let { machine ->
+        AlertDialog(
+            // Only an answer closes it: a stray tap must not decide which machine the phone trusts.
+            onDismissRequest = {},
+            title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Is this your Return Machine?") },
+            text = { Text("Check that the screen on your Return Machine shows the name ${machine.name}.") },
+            confirmButton = { TextButton(onClick = vm::confirmMachine) { Text("Yes, pair") } },
+            dismissButton = { TextButton(onClick = vm::rejectMachine) { Text("No") } },
+        )
+    }
     state.endedSummary?.let { ShiftEndedDialog(it, state.config, state.endedContinues, vm::acknowledgeEnded) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -262,7 +273,8 @@ fun ConductorApp(
                     sync = sync,
                     onHand = vm::setHandedness,
                     onKeepScreenOn = vm::setKeepScreenOn,
-                    onServerUrl = syncVm::updateServerUrl,
+                    onServerUrl = { syncVm.updateServerUrl(it) },
+                    checkServerUrl = syncVm::checkServerUrl,
                     onDeviceToken = syncVm::updateDeviceToken,
                     // A finished upload is followed by a refresh of the approved card list.
                     onUploadNow = {
@@ -276,6 +288,7 @@ fun ConductorApp(
                     onReaderChoice = vm::setReaderChoice,
                     onReaderRetry = readers::retry,
                     onForgetOldPairing = vm::forgetOldPairing,
+                    onChangeMachine = vm::changeMachine,
                     onShiftSummary = vm::openSummary,
                     onShiftHistory = historyVm::open,
                     onSignOut = onSignOut,

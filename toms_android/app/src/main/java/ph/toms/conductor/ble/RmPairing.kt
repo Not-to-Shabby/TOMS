@@ -58,6 +58,36 @@ class RmPairingTracker(
     private var linkUp = false
     private var linkReady = false
 
+    /** The bond did not finish in time. A refusal or a weak pairing already has its own notice. */
+    @Synchronized
+    fun onBondTimeout() {
+        if (phase == Phase.REFUSED || phase == Phase.WEAK || staleBond) return
+        phase = Phase.REFUSED
+        publish(
+            RmKeyStatus(
+                "Pairing with the Return Machine did not finish, so the phone disconnected. Open its pairing window: " +
+                    "$OPEN_WINDOW_STEPS Then accept the pairing on this phone within 60 seconds.",
+                RmKeyStatus.Severity.BAD,
+            ),
+        )
+    }
+
+    /** The conductor is changing machines: nothing about the old one carries over. */
+    @Synchronized
+    fun reset() {
+        setupFailures = 0
+        variantSeen = false
+        countedThisAttempt = false
+        linkUp = false
+        linkReady = false
+        if (staleBond) {
+            staleBond = false
+            onStaleChanged(false)
+        }
+        phase = Phase.IDLE
+        publish(null)
+    }
+
     /** The link came up: the machine answered. [bonded] is whether Android holds a bond with it. */
     @Synchronized
     fun onLinkUp(bonded: Boolean) {

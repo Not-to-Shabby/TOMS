@@ -1,5 +1,6 @@
 package ph.toms.conductor.ui
 
+import ph.toms.conductor.enrol.ServerPolicy
 import android.content.Context
 import android.os.Looper
 import androidx.room.Room
@@ -574,6 +575,8 @@ class ConductorViewModelTest {
     @Test
     fun `updating server URL and device token updates state and enrollment`() = runTest {
         advanceUntilIdle()
+        // An http bench address is a debug build thing; this test also runs in the release variant.
+        syncVm.serverPolicy = ServerPolicy(allowHttp = true)
         syncVm.updateServerUrl("http://192.168.1.100:3000")
         syncVm.updateDeviceToken("dev-1.mytoken123")
         advanceUntilIdle()
@@ -584,6 +587,18 @@ class ConductorViewModelTest {
         syncVm.updateDeviceToken(null)
         advanceUntilIdle()
         assertTrue(!syncVm.state.value.isEnrolled)
+    }
+
+    @Test
+    fun `a release build refuses an address that is not https`() = runTest {
+        advanceUntilIdle()
+        syncVm.serverPolicy = ServerPolicy(allowHttp = false)
+        val before = syncVm.state.value.serverUrl
+
+        assertTrue(!syncVm.updateServerUrl("http://192.168.1.100:3000"))
+        advanceUntilIdle()
+
+        assertEquals(before, syncVm.state.value.serverUrl)
     }
 
     @Test

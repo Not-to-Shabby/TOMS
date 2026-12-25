@@ -86,6 +86,9 @@ abstract class DataModule {
     @Binds
     abstract fun returnMachineLink(impl: AndroidBleReturnMachineLink): ReturnMachineLink
 
+    @Binds @Singleton
+    abstract fun rmBindingStore(impl: ph.toms.conductor.ble.PrefsRmBindingStore): ph.toms.conductor.ble.RmBindingStore
+
     @Binds
     abstract fun rmMachineTrust(impl: PrefsRmMachineTrust): RmMachineTrust
 
