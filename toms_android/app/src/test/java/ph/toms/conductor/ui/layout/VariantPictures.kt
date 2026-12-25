@@ -76,6 +76,10 @@ class VariantPictures {
         draw(state, reader, File("../../documentation/ui_variants", "C_board-long-route_right.png"))
         val eight = SampleData.state(LayoutVariant.F).copy(config = SampleData.eightStops, boardingStopId = "s1", destinationStopId = "s4")
         draw(eight, reader, File("../../documentation/ui_variants", "F_board-eight-stops_right.png"))
+        val named = listOf("Roxas Ave, Mahayahay", "Zamora St, Villa Verde", "Mariano Badelles Sr. St, Poblacion", "Mariano Badelles Sr. St, Mahayahay")
+            .mapIndexed { i, n -> ph.toms.conductor.domain.Stop("s${i + 1}", n, 8.2 + i * 0.01, 124.24) }
+        val long = SampleData.state(LayoutVariant.F).copy(config = SampleData.config.copy(stops = named), boardingStopId = "s2", destinationStopId = "s1")
+        draw(long, reader, File("../../documentation/ui_variants", "F_board-long-names_right.png"))
     }
 
     private fun draw(state: ConductorState, reader: ph.toms.conductor.reader.ReaderSummary, file: File) {
