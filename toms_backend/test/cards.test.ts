@@ -227,6 +227,23 @@ describe('Card Registry APIs', () => {
     expect(adminRes.body.cards).not.toHaveProperty('AAAA1111');
   });
 
+  it('GET /api/cards/approved is for phones and admins, not for a conductor sign-in', async () => {
+    await request(app).post('/api/conductors').set('Authorization', `Bearer ${admin}`)
+      .send({ username: 'approved-cond', password: 'conductor-pass-1', name: 'C' });
+    const login = await request(app).post('/api/conductors/login').send({ username: 'approved-cond', password: 'conductor-pass-1' });
+    expect(login.status).toBe(200);
+    const res = await request(app).get('/api/cards/approved').set('Authorization', `Bearer ${login.body.token}`);
+    expect(res.status).toBe(403);
+    expect(res.body.cards).toBeUndefined();
+    await pool.query("DELETE FROM conductors WHERE username = 'approved-cond'");
+  });
+
+  it('GET /api/cards/approved refuses a revoked phone', async () => {
+    await pool.query("UPDATE devices SET revoked_at = now() WHERE device_id = 'dev-1'");
+    const res = await request(app).get('/api/cards/approved').set('Authorization', `Bearer ${deviceToken}`);
+    expect(res.status).toBe(401);
+  });
+
   it('GET /api/cards/approved rejects unauthenticated requests', async () => {
     const res = await request(app).get('/api/cards/approved');
     expect(res.status).toBe(401);

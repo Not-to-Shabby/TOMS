@@ -45,7 +45,7 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
     const cardUuid = parseRes.data;
 
     // A card that is lost, retired or suspended must not show a passenger's old receipt to whoever holds it.
-    const card = await pool.query('SELECT status FROM cards WHERE card_uuid = $1::uuid', [cardUuid]);
+    const card = await pool.query('SELECT status, vehicle_id FROM cards WHERE card_uuid = $1::uuid', [cardUuid]);
     const cardStatus = card.rows[0]?.status as string | undefined;
     if (cardStatus === 'lost' || cardStatus === 'retired' || cardStatus === 'suspended') {
       if (req.accepts('html')) {
@@ -59,14 +59,16 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
     // (ASSIGNED_UNPAID or ASSIGNED_PAID within OPEN_TRIP_WINDOW_HOURS). Once the card is returned into
     // the Return Machine or returned to the conductor (or abandoned past 24 hours), scanning the physical
     // card must never disclose the previous passenger's private trip details.
+    // A card registered to a vehicle follows only that vehicle's trips. A spare card may be used on any of them.
+    const cardVehicle = (card.rows[0]?.vehicle_id as string | null | undefined) ?? null;
     const { rows } = await pool.query(
-      `SELECT trip_id, receipt_token, current_state, paid, effective_at,
+      `SELECT device_id, vehicle_id, receipt_token, current_state, paid, effective_at,
               (current_state IN ${OPEN_STATES} AND effective_at > now() - interval '${OPEN_TRIP_WINDOW_HOURS} hours') AS is_active_trip
        FROM trip_status
-       WHERE card_uuid = $1::uuid
+       WHERE card_uuid = $1::uuid AND ($2::text IS NULL OR vehicle_id = $2)
        ORDER BY effective_at DESC
        LIMIT 1`,
-      [cardUuid],
+      [cardUuid, cardVehicle],
     );
 
     if (rows.length === 0) {
@@ -84,9 +86,10 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
       const grace = await pool.query(
         `SELECT 1 FROM events
          WHERE card_uuid = $1::uuid AND card_state IN ${RETURNED_STATES}
+           AND (device_id = $2 OR vehicle_id = $3)
            AND effective_at > now() - interval '${RETURN_GRACE_MINUTES} minutes'
          LIMIT 1`,
-        [cardUuid],
+        [cardUuid, trip.device_id, trip.vehicle_id],
       );
       if (grace.rowCount) {
         const graceUrl = `/receipt/${trip.receipt_token}?grace=1`;
@@ -135,7 +138,6 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
 
     const { rows } = await pool.query(
       `SELECT
-         t.trip_id,
          t.receipt_token,
          t.card_uuid,
          t.nfc_uid,
@@ -189,7 +191,6 @@ export function registerReceiptRoutes(app: Express, { pool, limiter }: { pool: P
 
     res.json({
       receipt_token: r.receipt_token,
-      trip_id: r.trip_id,
       status: r.paid ? 'PAID' : 'UNPAID',
       card_state: r.current_state,
       // Set when the fare was paid after the card came back unpaid (the conductor's fare_recovered),

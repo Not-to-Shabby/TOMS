@@ -28,7 +28,6 @@ function atCardEntry(entry: string) {
 
 const sampleReceipt = {
   receipt_token: '11111111-2222-3333-4444-555555555555',
-  trip_id: 'trip-123',
   status: 'PAID',
   card_state: 'RETURNED',
   boarding_stop: 'Buru-un Terminal',

@@ -15,7 +15,7 @@ const open: Socket[] = [];
 
 beforeAll(async () => {
   ({ pool, drop } = await createTestDb());
-  const created = createServer({ pool, jwtSecret: TEST_JWT_SECRET, corsOrigins: [] });
+  const created = createServer({ pool, jwtSecret: TEST_JWT_SECRET, corsOrigins: [], socketRecheckMs: 100 });
   server = created.server;
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -81,6 +81,29 @@ describe('live socket access', () => {
     const gone = await adminToken(pool, createApp({ pool, jwtSecret: TEST_JWT_SECRET }), 'soon-gone');
     await pool.query("DELETE FROM admins WHERE username = 'soon-gone'");
     expect((await attempt(gone)).connected).toBe(false);
+  });
+
+  it('closes an open connection once its admin is deleted, and leaves the others open', async () => {
+    const { createApp } = await import('../src/app');
+    const token = await adminToken(pool, createApp({ pool, jwtSecret: TEST_JWT_SECRET }), 'leaver');
+    const leaver = await attempt(token);
+    const stays = await attempt(admin);
+    expect(leaver.connected).toBe(true);
+    await new Promise((r) => setTimeout(r, 350));
+    expect(leaver.socket.connected).toBe(true); // several checks have passed and it is still signed in
+
+    await pool.query("DELETE FROM admins WHERE username = 'leaver'");
+    await expect.poll(() => leaver.socket.connected, { timeout: 3000 }).toBe(false);
+    expect(stays.socket.connected).toBe(true);
+  });
+
+  it('closes an open connection when its token expires', async () => {
+    const { default: jwt } = await import('jsonwebtoken');
+    const { sub } = jwt.decode(admin) as { sub: string };
+    const short = jwt.sign({ role: 'admin' }, TEST_JWT_SECRET, { subject: sub, issuer: 'toms-backend', audience: 'toms-clients', expiresIn: 2 });
+    const { connected, socket } = await attempt(short);
+    expect(connected).toBe(true);
+    await expect.poll(() => socket.connected, { timeout: 5000 }).toBe(false);
   });
 
   it('still serves the REST API on the same server', async () => {

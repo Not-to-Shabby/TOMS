@@ -129,6 +129,44 @@ describe('admin login', () => {
   });
 });
 
+describe('sign-ins that arrive together', () => {
+  it('are limited like ones that arrive one by one', async () => {
+    const tight = createApp({ pool, jwtSecret: TEST_JWT_SECRET, loginLimiter: new LoginLimiter(3, 60_000) });
+    await createAdmin(pool, 'boss', ADMIN_PASSWORD);
+    const server = tight.listen(0);
+    try {
+      const { port } = server.address() as import('net').AddressInfo;
+      const statuses = await Promise.all(Array.from({ length: 20 }, () =>
+        fetch(`http://127.0.0.1:${port}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'boss', password: 'nope-nope-nope' }),
+        }).then((r) => r.status)));
+      expect(statuses.filter((s) => s === 401)).toHaveLength(3);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(17);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('successful sign-ins never use up the address allowance', async () => {
+    const tight = createApp({ pool, jwtSecret: TEST_JWT_SECRET, loginIpLimiter: new LoginLimiter(2, 60_000) });
+    await createAdmin(pool, 'boss', ADMIN_PASSWORD);
+    for (let i = 0; i < 4; i++) {
+      expect((await request(tight).post('/api/admin/login').send({ username: 'boss', password: ADMIN_PASSWORD })).status).toBe(200);
+    }
+  });
+
+  it('a fault on our side does not count against the person signing in', async () => {
+    const limiter = new LoginLimiter(1, 60_000);
+    const broken = { query: () => Promise.reject(new Error('database is down')) } as unknown as Pool;
+    const tight = createApp({ pool: broken, jwtSecret: TEST_JWT_SECRET, loginLimiter: limiter });
+    for (let i = 0; i < 2; i++) {
+      expect((await request(tight).post('/api/admin/login').send({ username: 'boss', password: 'whatever-it-is' })).status).toBe(500);
+    }
+  });
+});
+
 describe('login limiter', () => {
   it('expires the block after the window', () => {
     let t = 1_000;

@@ -354,44 +354,45 @@ export function registerDashboardRoutes(
   // card lost (or clearing an unpaid-return alarm without a write-off), so it must be impossible to
   // miss on the dashboard. The rule mirrors the phone's ShiftSummary.of: a trip counts as
   // unaccounted when it has no recorded payment (any shift), no write-off and no recovery, and its
-  // card is no longer out (the last card state is neither assigned nor alarming). Only shifts that
+  // card is no longer out (the last card state is neither assigned nor alarming). As in trip_status (migration
+  // 018), only events from the trip's own phone or vehicle settle it. Only shifts that
   // actually have unaccounted money are returned; trips carries the ids behind the amount, each
   // searchable in the audit log by trip_id. Reads only existing events — the shift tag rides in the
   // payload exactly as the phone sends it — so no migration was needed.
   app.get('/api/shifts/unaccounted', admin, async (_req, res) => {
     const { rows } = await pool.query(
       `WITH trips AS (
-         SELECT e.trip_id::text AS trip_id, e.payload->>'shiftId' AS shift_id, e.nfc_uid, e.occurred_at,
+         SELECT e.event_id, e.device_id, e.vehicle_id,
+                e.trip_id::text AS trip_id, e.payload->>'shiftId' AS shift_id, e.nfc_uid, e.occurred_at,
                 (e.payload->>'fareCentavos')::bigint AS fare_cents
          FROM events e
          WHERE e.event_type = 'trip_created' AND e.payload->>'shiftId' IS NOT NULL AND e.trip_id IS NOT NULL
        ),
        paid AS (
-         SELECT DISTINCT s.trip_id::text AS trip_id FROM events s
+         SELECT DISTINCT s.trip_id::text AS trip_id, s.device_id, s.vehicle_id FROM events s
          WHERE s.event_type = 'card_state_changed' AND s.card_state IN ('ASSIGNED_PAID', 'RETURNED')
        ),
-       recovered AS (
-         SELECT DISTINCT COALESCE(s.trip_id::text, s.payload->>'tripId') AS trip_id FROM events s
-         WHERE s.event_type = 'fare_recovered'
-       ),
-       written_off AS (
-         SELECT DISTINCT COALESCE(s.trip_id::text, s.payload->>'tripId') AS trip_id FROM events s
-         WHERE s.event_type = 'fare_written_off'
+       settled AS (
+         SELECT * FROM paid
+         UNION
+         SELECT COALESCE(s.trip_id::text, s.payload->>'tripId'), s.device_id, s.vehicle_id FROM events s
+         WHERE s.event_type IN ('fare_recovered', 'fare_written_off')
        ),
        last_state AS (
-         SELECT DISTINCT ON (s.trip_id::text) s.trip_id::text AS trip_id, s.card_state
-         FROM events s
-         WHERE s.event_type = 'card_state_changed' AND s.trip_id IS NOT NULL AND s.card_state IS NOT NULL
-         ORDER BY s.trip_id::text, s.occurred_at DESC, s.id DESC
+         SELECT DISTINCT ON (t.event_id) t.event_id, s.card_state
+         FROM trips t
+         JOIN events s ON s.trip_id::text = t.trip_id AND (s.device_id = t.device_id OR s.vehicle_id = t.vehicle_id)
+         WHERE s.event_type = 'card_state_changed' AND s.card_state IS NOT NULL
+         ORDER BY t.event_id, s.occurred_at DESC, s.id DESC
        ),
        unaccounted AS (
          SELECT t.*, COALESCE(ls.card_state, 'ASSIGNED_UNPAID') AS final_state
          FROM trips t
-         LEFT JOIN paid p ON p.trip_id = t.trip_id
-         LEFT JOIN recovered r ON r.trip_id = t.trip_id
-         LEFT JOIN written_off w ON w.trip_id = t.trip_id
-         LEFT JOIN last_state ls ON ls.trip_id = t.trip_id
-         WHERE p.trip_id IS NULL AND r.trip_id IS NULL AND w.trip_id IS NULL
+         LEFT JOIN last_state ls ON ls.event_id = t.event_id
+         WHERE NOT EXISTS (
+             SELECT 1 FROM settled x
+             WHERE x.trip_id = t.trip_id AND (x.device_id = t.device_id OR x.vehicle_id = t.vehicle_id)
+           )
            AND COALESCE(ls.card_state, 'ASSIGNED_UNPAID') NOT IN ('ASSIGNED_UNPAID', 'RETURNED_UNPAID')
        )
        SELECT u.shift_id,
