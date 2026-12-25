@@ -35,9 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import ph.toms.conductor.domain.CardState
 import ph.toms.conductor.domain.Stop
@@ -207,6 +210,7 @@ fun BoardScreen(
                     onPick = { id -> pressed { onFromTo(false, id) } },
                     onMore = { pressed { picking = false } },
                     gap = 8.dp,
+                    keepWordsWhole = true,
                 )
                 // The fare and who it covers on one line, so the buttons below stay on the screen.
                 val preview = state.preview
@@ -276,7 +280,7 @@ private fun TapCardChip() {
 
 /** Variants C and F: the destinations as buttons in route order, three to a row, the chosen one filled. */
 @Composable
-private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Boolean, onPick: (String) -> Unit, onMore: () -> Unit, gap: Dp = Gap) {
+private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Boolean, onPick: (String) -> Unit, onMore: () -> Unit, gap: Dp = Gap, keepWordsWhole: Boolean = false) {
     val cells: List<Stop?> = choices.stops + if (choices.more) listOf<Stop?>(null) else emptyList()
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         cells.chunked(3).forEach { row ->
@@ -294,12 +298,7 @@ private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Bool
                                 .padding(4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                stop?.name ?: "More stops",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (chosen) TomsColors.OnPrimary else TomsColors.Ink,
-                                textAlign = TextAlign.Center,
-                            )
+                            StopName(stop?.name ?: "More stops", if (chosen) TomsColors.OnPrimary else TomsColors.Ink, keepWordsWhole)
                         }
                     }
                 }
@@ -307,6 +306,36 @@ private fun StopButtons(choices: StopChoices, selectedId: String, mirrored: Bool
         }
     }
 }
+
+/** The smallest a stop name is drawn so that its words stay whole. A word longer than this allows is still split. */
+private const val SMALLEST_STOP_NAME_SP = 14
+
+/**
+ * A stop's name on its button. With [keepWordsWhole] the text gets one step smaller while a line ends in the middle of a word, so
+ * "Mahayahay" is not drawn as "Mahayaha" and "y"; a name whose words already fit keeps the normal size.
+ */
+@Composable
+private fun StopName(name: String, color: Color, keepWordsWhole: Boolean) {
+    var size by remember(name) { mutableStateOf<TextUnit?>(null) }
+    val base = MaterialTheme.typography.labelLarge
+    val style = size?.let { base.copy(fontSize = it, lineHeight = it * 1.25f) } ?: base
+    Text(
+        name,
+        style = style,
+        color = color,
+        textAlign = TextAlign.Center,
+        onTextLayout = { layout ->
+            if (keepWordsWhole && style.fontSize.value > SMALLEST_STOP_NAME_SP && splitsAWord(layout, name)) size = (style.fontSize.value - 1).sp
+        },
+    )
+}
+
+/** True when any line but the last ends between two letters or digits. */
+internal fun splitsAWord(layout: TextLayoutResult, text: String): Boolean =
+    (0 until layout.lineCount - 1).any { line ->
+        val end = layout.getLineEnd(line)
+        end in 1 until text.length && text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit()
+    }
 
 /** Variant D: filled, ticked and worded differently while it is on, and the line under the total says "kept". */
 @Composable
