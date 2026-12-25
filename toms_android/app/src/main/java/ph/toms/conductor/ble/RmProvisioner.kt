@@ -98,8 +98,16 @@ class RealRmProvisioner @Inject constructor(
     override suspend fun provisionConnectedMachine(): RmProvisionResult {
         val machineId = (link.connectionState.value as? RmConnectionState.Connected)?.deviceAddress
             ?: return RmProvisionResult.NOT_POSSIBLE
+        // A key is written only to the machine this phone is paired with.
+        if (!link.isTrustedMachine(machineId)) return RmProvisionResult.NOT_POSSIBLE
 
         val issued = (keys.fetchKey() as? RmKeyFetch.Issued) ?: return RmProvisionResult.NOT_POSSIBLE
+        // The fetch takes time: the link may have changed meanwhile.
+        if ((link.connectionState.value as? RmConnectionState.Connected)?.deviceAddress != machineId ||
+            !link.isTrustedMachine(machineId)
+        ) {
+            return RmProvisionResult.NOT_POSSIBLE
+        }
 
         // A key the phone already holds at this version needs no new write: the machine has it or the
         // mismatch path already told the server. A new version, or none yet, is what gets provisioned.

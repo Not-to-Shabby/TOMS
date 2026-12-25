@@ -3,6 +3,7 @@ package ph.toms.conductor.settings
 import android.content.Context
 import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,6 +24,20 @@ interface DeviceConfigStore {
     val storageWarning: StateFlow<String?> get() = NO_WARNING
     fun setServerUrl(url: String)
     fun setDeviceToken(token: String?)
+
+    /** Saves a new address and the token issued by it as one change. On failure both are put back and the failure is thrown. */
+    fun setServerAndToken(url: String, token: String) {
+        val previousUrl = serverUrl.value
+        val previousToken = deviceToken.value
+        try {
+            setServerUrl(url)
+            setDeviceToken(token)
+        } catch (e: Exception) {
+            runCatching { setServerUrl(previousUrl) }
+            runCatching { setDeviceToken(previousToken) }
+            throw e
+        }
+    }
 }
 
 /**
@@ -86,8 +101,32 @@ class PrefsDeviceConfig @Inject constructor(
 
     override fun setServerUrl(url: String) {
         val clean = url.trim().removeSuffix("/")
+        val previous = _serverUrl.value
+        // A token belongs to the server that issued it. It goes first, so it is never paired with the new address.
+        // (A blank address has issued nothing: a token entered before the address is kept.)
+        if (previous.isNotBlank() && !sameServer(previous, clean)) setDeviceToken(null)
         prefs.edit().putString(KEY_SERVER_URL, clean).apply()
         _serverUrl.value = clean
+    }
+
+    override fun setServerAndToken(url: String, token: String) {
+        val cleanUrl = url.trim().removeSuffix("/")
+        val cleanToken = token.trim()
+        val blob = runCatching { Base64.encodeToString(cipher.encrypt(cleanToken.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP) }.getOrNull()
+        val before = listOf(KEY_SERVER_URL, KEY_DEVICE_TOKEN_ENC, KEY_DEVICE_TOKEN).associateWith { prefs.getString(it, null) }
+        val edit = prefs.edit().putString(KEY_SERVER_URL, cleanUrl).remove(KEY_DEVICE_TOKEN)
+        if (blob != null) edit.putString(KEY_DEVICE_TOKEN_ENC, blob) else edit.remove(KEY_DEVICE_TOKEN_ENC)
+        if (!edit.commit()) {
+            val restore = prefs.edit()
+            before.forEach { (key, value) -> if (value == null) restore.remove(key) else restore.putString(key, value) }
+            restore.commit()
+            throw IOException("could not save the enrolment")
+        }
+        // The old token is withdrawn before the new address is visible.
+        _deviceToken.value = null
+        _serverUrl.value = cleanUrl
+        _deviceToken.value = cleanToken
+        _storageWarning.value = if (blob == null) STORAGE_WARNING else null
     }
 
     /**

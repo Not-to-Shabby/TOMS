@@ -141,6 +141,9 @@ data class ConductorState(
     val rmPairingNotice: RmKeyStatus? = null,
     /** True while the phone holds a pairing the Return Machine deleted: More offers to forget it. */
     val rmStaleBond: Boolean = false,
+    /** A Return Machine found but not yet accepted by the conductor. */
+    val rmCandidate: ph.toms.conductor.ble.RmMachineCandidate? = null,
+    val rmRemembered: String? = null,
     /** True in a build that can switch survey layouts. */
     val layoutSwitch: Boolean = false,
     /** The layout on screen. Always [LayoutVariant.A] when [layoutSwitch] is false. */
@@ -278,6 +281,8 @@ class ConductorViewModel @Inject constructor(
         }
         viewModelScope.launch { rmEnrolment.status.collect { s -> _state.update { it.copy(rmKeyStatus = s) } } }
         viewModelScope.launch { rmLink.pairingNotice.collect { n -> _state.update { it.copy(rmPairingNotice = n) } } }
+        viewModelScope.launch { rmLink.machineCandidate.collect { c -> _state.update { it.copy(rmCandidate = c) } } }
+        viewModelScope.launch { rmLink.rememberedMachine.collect { a -> _state.update { it.copy(rmRemembered = a) } } }
         viewModelScope.launch { rmLink.staleBond.collect { stale -> _state.update { it.copy(rmStaleBond = stale) } } }
         viewModelScope.launch {
             rmLink.lastHeartbeat.collect { hb ->
@@ -333,6 +338,10 @@ class ConductorViewModel @Inject constructor(
     fun forgetOldPairing() {
         viewModelScope.launch { rmLink.forgetStalePairing() }
     }
+
+    fun confirmMachine() = rmLink.confirmMachine()
+    fun rejectMachine() = rmLink.rejectMachine()
+    fun changeMachine() = rmLink.changeMachine()
 
     fun startBleScanning() = rmLink.startScanning()
     fun stopBleScanning() = rmLink.stopScanning()

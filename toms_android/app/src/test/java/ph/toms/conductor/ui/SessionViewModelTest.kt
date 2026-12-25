@@ -25,7 +25,6 @@ import ph.toms.conductor.data.Vehicle
 import ph.toms.conductor.data.VehicleDto
 import ph.toms.conductor.data.db.TomsDatabase
 import ph.toms.conductor.data.serverConfigResponse
-import ph.toms.conductor.location.LocationTracker
 import ph.toms.conductor.telemetry.FakeDeviceStatusReporter
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,7 +35,6 @@ class SessionViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var db: TomsDatabase
     private lateinit var trips: TripRepository
-    private lateinit var location: LocationTracker
     private val stubRepo = StubSessionRepository()
 
     @Before
@@ -45,7 +43,6 @@ class SessionViewModelTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, TomsDatabase::class.java).allowMainThreadQueries().build()
         trips = TripRepository(db, "test-dev-1")
-        location = LocationTracker(context)
     }
 
     @After
@@ -65,7 +62,7 @@ class SessionViewModelTest {
 
     @Test
     fun `when no server config is saved login falls back to stub vehicles and routes`() = runTest {
-        val vm = SessionViewModel(stubRepo, trips, location, FakeDeviceStatusReporter())
+        val vm = SessionViewModel(stubRepo, trips, FakeDeviceStatusReporter())
         vm.login("conductor1", "password")
         waitUntil { vm.state.value.conductor != null }
 
@@ -86,7 +83,7 @@ class SessionViewModelTest {
             )
         }
 
-        val vm = SessionViewModel(stubRepo, trips, location, FakeDeviceStatusReporter())
+        val vm = SessionViewModel(stubRepo, trips, FakeDeviceStatusReporter())
         vm.login("conductor1", "password")
         waitUntil { vm.state.value.conductor != null }
 
@@ -98,7 +95,7 @@ class SessionViewModelTest {
 
     @Test
     fun `observing server config updates available vehicles and routes dynamically`() = runTest {
-        val vm = SessionViewModel(stubRepo, trips, location, FakeDeviceStatusReporter())
+        val vm = SessionViewModel(stubRepo, trips, FakeDeviceStatusReporter())
         vm.login("conductor1", "password")
         waitUntil { vm.state.value.conductor != null }
         assertEquals(stubRepo.vehicles(), vm.state.value.vehicles)

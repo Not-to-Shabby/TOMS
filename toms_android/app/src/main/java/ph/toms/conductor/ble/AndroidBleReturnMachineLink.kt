@@ -46,6 +46,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     @ApplicationContext private val context: Context,
     private val trust: RmMachineTrust,
     private val enrolment: dagger.Lazy<RmKeyEnrolment>,
+    private val binding: RmMachineBinding,
 ) : ReturnMachineLink {
 
     private val scope = CoroutineScope(Dispatchers.IO + Job())
@@ -81,6 +82,23 @@ class AndroidBleReturnMachineLink @Inject constructor(
         publish = { notice -> _pairingNotice.value = notice },
     )
 
+    private val _machineCandidate = MutableStateFlow<RmMachineCandidate?>(null)
+    override val machineCandidate: StateFlow<RmMachineCandidate?> = _machineCandidate.asStateFlow()
+    override val rememberedMachine: StateFlow<String?> = binding.remembered
+    @Volatile private var candidateDevice: BluetoothDevice? = null
+
+    /** True from the moment the remembered machine is bonded until the link ends: nothing goes out or comes in otherwise. */
+    @Volatile private var sessionOpen = false
+    private var setupJob: Job? = null
+
+    private fun openGatt(): BluetoothGatt? {
+        val g = gatt ?: return null
+        val bonded = g.device.bondState == BluetoothDevice.BOND_BONDED
+        return g.takeIf { sessionOpen && binding.mayTalk(g.device.address, bonded) }
+    }
+
+    override fun isTrustedMachine(address: String): Boolean = openGatt()?.device?.address == address
+
     /**
      * The machine this phone last tried to reach. Kept after a disconnect on purpose: a bond the machine cleared is noticed while the
      * link is down, and removing it (or hearing Android remove it) happens with no connection.
@@ -97,10 +115,19 @@ class AndroidBleReturnMachineLink @Inject constructor(
             when (intent.action) {
                 BluetoothDevice.ACTION_PAIRING_REQUEST ->
                     pairing.onPairingRequest(intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1))
-                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> pairing.onBondChanged(
-                    intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE),
-                    intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE),
-                )
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val now = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                    pairing.onBondChanged(
+                        intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_NONE),
+                        now,
+                    )
+                    if (now == BluetoothDevice.BOND_BONDED) binding.onBonded(device.address)
+                    // The bond was removed under a live session: end it.
+                    if (now == BluetoothDevice.BOND_NONE && sessionOpen) {
+                        sessionOpen = false
+                        gatt?.disconnect()
+                    }
+                }
             }
         }
     }
@@ -163,14 +190,26 @@ class AndroidBleReturnMachineLink @Inject constructor(
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
+            // A result can still arrive after the scan was stopped.
+            if (!scanning) return
             val device = result.device ?: return
             val rawName = result.scanRecord?.deviceName ?: device.name
             val hasMatchingUuid = result.scanRecord?.serviceUuids?.contains(ParcelUuid(RmProtocol.SERVICE_UUID)) == true
             val matchesName = rawName?.startsWith(RmProtocol.DEVICE_NAME_PREFIX) == true
             if (hasMatchingUuid || matchesName) {
                 val displayName = rawName ?: RmProtocol.DEVICE_NAME_PREFIX
-                stopScanning()
-                connectTo(device, displayName)
+                when (binding.onFound(device.address)) {
+                    RmScanDecision.CONNECT -> {
+                        stopScanning()
+                        connectTo(device, displayName)
+                    }
+                    RmScanDecision.ASK -> {
+                        stopScanning()
+                        candidateDevice = device
+                        _machineCandidate.value = RmMachineCandidate(displayName, device.address)
+                    }
+                    RmScanDecision.IGNORE -> Unit
+                }
             }
         }
 
@@ -206,6 +245,8 @@ class AndroidBleReturnMachineLink @Inject constructor(
                 // A link that came up and ended before it was usable, while Android still holds the pairing, is the signature of a
                 // bond the machine cleared (firmware/PROTOCOL.md 8.7); the tracker counts it. Out-of-range attempts never come up.
                 pairing.onLinkDown(bonded = device.bondState == BluetoothDevice.BOND_BONDED)
+                if (device.bondState == BluetoothDevice.BOND_BONDED) binding.onBonded(address)
+                binding.onLinkEnded()
                 replyToReplace?.cancel()
                 cleanup()
                 _connectionState.value = RmConnectionState.Disconnected
@@ -239,41 +280,52 @@ class AndroidBleReturnMachineLink @Inject constructor(
             charDiag = service.getCharacteristic(RmProtocol.CHAR_DIAG)
             charAck = service.getCharacteristic(RmProtocol.CHAR_ACK)
 
-            // Subscribe to notifications strictly sequentially, awaiting each onDescriptorWrite.
-            // Diag is subscribed too: it carries the provisioning status reply (0x86).
-            scope.launch {
-                val notifyChars = listOf(
-                    service.getCharacteristic(RmProtocol.CHAR_PAID_CHECK),
-                    service.getCharacteristic(RmProtocol.CHAR_CARD_READ),
-                    service.getCharacteristic(RmProtocol.CHAR_HEARTBEAT),
-                    service.getCharacteristic(RmProtocol.CHAR_RM_ACK),
-                    service.getCharacteristic(RmProtocol.CHAR_DIAG),
-                ).filterNotNull()
+            // Nothing is subscribed, reported or sent until this is the remembered machine and Android says it is bonded.
+            setupJob?.cancel()
+            setupJob = scope.launch {
+                binding.setUpAfterBond(
+                    address = g.device.address,
+                    bondState = { g.device.bondState },
+                    timeoutMs = BOND_TIMEOUT_MS,
+                    onFailure = {
+                        pairing.onBondTimeout()
+                        g.disconnect()
+                    },
+                ) {
+                    sessionOpen = true
+                    val notifyChars = listOf(
+                        service.getCharacteristic(RmProtocol.CHAR_PAID_CHECK),
+                        service.getCharacteristic(RmProtocol.CHAR_CARD_READ),
+                        service.getCharacteristic(RmProtocol.CHAR_HEARTBEAT),
+                        service.getCharacteristic(RmProtocol.CHAR_RM_ACK),
+                        service.getCharacteristic(RmProtocol.CHAR_DIAG),
+                    ).filterNotNull()
 
-                var subscribedAll = true
-                for (c in notifyChars) {
-                    if (!subscribeCharacteristic(g, c)) subscribedAll = false
-                    delay(50)
+                    var subscribedAll = true
+                    for (c in notifyChars) {
+                        if (!subscribeCharacteristic(g, c)) subscribedAll = false
+                        delay(50)
+                    }
+
+                    val name = g.device.name ?: RmProtocol.DEVICE_NAME_PREFIX
+                    val address = g.device.address ?: ""
+                    // Every connection starts on layout 1, whatever the last one used.
+                    negotiation.reset()
+                    _connectionState.value = RmConnectionState.Connected(name, address)
+                    if (subscribedAll) {
+                        pairing.onLinkReady()
+                    } else {
+                        pairing.onSetupFailed(bonded = g.device.bondState == BluetoothDevice.BOND_BONDED)
+                    }
+
+                    // Sync time immediately on connection
+                    sendTimeSync()
+
+                    // Ask for layout 2 once the parser that understands it is in place (it is: the gate frames with the layout
+                    // in force). A machine that does not answer keeps layout 1, byte for byte what it sent before.
+                    val ch = charDiag
+                    if (ch != null) negotiation.negotiate { bytes -> writeCharWithResp(g, ch, bytes) }
                 }
-
-                val name = g.device.name ?: RmProtocol.DEVICE_NAME_PREFIX
-                val address = g.device.address ?: ""
-                // Every connection starts on layout 1, whatever the last one used.
-                negotiation.reset()
-                _connectionState.value = RmConnectionState.Connected(name, address)
-                if (subscribedAll) {
-                    pairing.onLinkReady()
-                } else {
-                    pairing.onSetupFailed(bonded = g.device.bondState == BluetoothDevice.BOND_BONDED)
-                }
-
-                // Sync time immediately on connection
-                sendTimeSync()
-
-                // Ask for layout 2 once the parser that understands it is in place (it is: the gate frames with the layout
-                // in force). A machine that does not answer keeps layout 1, byte for byte what it sent before.
-                val ch = charDiag
-                if (ch != null) negotiation.negotiate { bytes -> writeCharWithResp(g, ch, bytes) }
             }
         }
 
@@ -305,6 +357,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     private fun handleNotification(uuid: UUID, value: ByteArray) {
+        if (openGatt() == null) return
         val suffix = RmProtocol.suffixOf(uuid)
         when (suffix) {
             RmSignature.SUFFIX_CARD_READ, RmSignature.SUFFIX_HEARTBEAT, RmSignature.SUFFIX_RM_ACK -> {
@@ -420,6 +473,9 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     private fun cleanup() {
+        sessionOpen = false
+        setupJob?.cancel()
+        setupJob = null
         charPaidReply = null
         charStateUpdate = null
         charTimeSync = null
@@ -434,7 +490,8 @@ class AndroidBleReturnMachineLink @Inject constructor(
 
     override fun startScanning() {
         val scanner = adapter?.bluetoothLeScanner ?: return
-        if (scanning || _connectionState.value is RmConnectionState.Connected) return
+        if (scanning || _connectionState.value is RmConnectionState.Connected || _machineCandidate.value != null) return
+        adoptBondedMachine()
 
         scanning = true
         _connectionState.value = RmConnectionState.Scanning
@@ -447,6 +504,41 @@ class AndroidBleReturnMachineLink @Inject constructor(
             .build()
 
         scanner.startScan(listOf(filter), settings, scanCallback)
+    }
+
+    private fun adoptBondedMachine() {
+        val bonded = runCatching { adapter?.bondedDevices?.map { it.address }?.toSet() }.getOrNull() ?: return
+        binding.adoptIfEligible(trust.trustedMachines(), bonded)
+    }
+
+    override fun confirmMachine() {
+        val device = candidateDevice ?: return
+        val candidate = _machineCandidate.value ?: return
+        clearCandidate()
+        binding.accept(candidate.address)
+        connectTo(device, candidate.name)
+    }
+
+    override fun rejectMachine() {
+        val candidate = _machineCandidate.value ?: return
+        binding.refuse(candidate.address)
+        clearCandidate()
+        startScanning()
+    }
+
+    override fun changeMachine() {
+        disconnect()
+        binding.forget()
+        pairing.reset()
+        lastAddress = null
+        lastDevice = null
+        _lastHeartbeat.value = null
+        startScanning()
+    }
+
+    private fun clearCandidate() {
+        candidateDevice = null
+        _machineCandidate.value = null
     }
 
     override fun stopScanning() {
@@ -463,6 +555,8 @@ class AndroidBleReturnMachineLink @Inject constructor(
 
     override fun disconnect() {
         stopScanning()
+        clearCandidate()
+        binding.onLinkEnded()
         gatt?.disconnect()
         cleanup()
         _connectionState.value = RmConnectionState.Disconnected
@@ -473,12 +567,15 @@ class AndroidBleReturnMachineLink @Inject constructor(
         const val PROVISION_REPLY_TIMEOUT_MS = 5_000L
         const val REPLACE_REPLY_TIMEOUT_MS = 5_000L
 
+        /** The machine's pairing window, and the time the conductor has to accept on the phone. */
+        const val BOND_TIMEOUT_MS = 60_000L
+
         /** How long to wait for Android to say the old pairing is gone after it accepted the request to remove it. */
         const val FORGET_WAIT_MS = 15_000L
     }
 
     override fun sendPaidReply(checkSeq: Long, verdict: Int) {
-        val g = gatt ?: return
+        val g = openGatt() ?: return
         val ch = charPaidReply ?: return
         val bytes = RmSignedWrites.paidReply(writeKey(), checkSeq, verdict)
         scope.launch {
@@ -489,7 +586,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     override fun sendStateUpdate(tableVersion: Long, snapshot: Boolean, entries: List<RmProtocol.StateEntry>) {
-        val g = gatt ?: return
+        val g = openGatt() ?: return
         val ch = charStateUpdate ?: return
         val bytes = RmSignedWrites.stateUpdate(writeKey(), tableVersion, snapshot, entries)
         scope.launch {
@@ -498,7 +595,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     override fun sendTimeSync(nowMillis: Long) {
-        val g = gatt ?: return
+        val g = openGatt() ?: return
         val ch = charTimeSync ?: return
         val bytes = RmSignedWrites.timeSync(writeKey(), nowMillis)
         scope.launch {
@@ -507,7 +604,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     override fun sendAlarmClear() {
-        val g = gatt ?: return
+        val g = openGatt() ?: return
         val ch = charDiag ?: return
         val bytes = RmSignedWrites.alarmClear(writeKey())
         scope.launch {
@@ -516,7 +613,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
     }
 
     override fun sendReadAck(upToReadSeq: Long) {
-        val g = gatt ?: return
+        val g = openGatt() ?: return
         val ch = charAck ?: return
         val bytes = RmSignedWrites.readAck(writeKey(), upToReadSeq)
         scope.launch {
@@ -529,7 +626,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
         val deferred = CompletableDeferred<Int>()
         provisionReply = deferred
         try {
-            val g = gatt ?: return null
+            val g = openGatt() ?: return null
             val ch = charDiag ?: return null
             val written = writeCharWithResp(g, ch, RmProtocol.encodeProvisionKey(key))
             if (!written) return null
@@ -547,7 +644,7 @@ class AndroidBleReturnMachineLink @Inject constructor(
         val deferred = CompletableDeferred<RmProtocol.ReplaceReply>()
         replyToReplace = deferred
         try {
-            val g = gatt ?: return null
+            val g = openGatt() ?: return null
             val ch = charDiag ?: return null
             val written = writeCharWithResp(g, ch, RmProtocol.encodeKeyReplace(currentKey, newKey))
             if (!written) return null

@@ -90,6 +90,9 @@ interface RmMachineTrust {
     /** The current mismatch reason for [machineId], or null. */
     fun mismatchReason(machineId: String): String?
 
+    /** The machines this phone holds a key for, active or pending. */
+    fun trustedMachines(): Set<String>
+
     /** Forget everything known about machines (a provisioning mistake, or a machine taken out of service). */
     fun clear()
 
@@ -205,6 +208,10 @@ class PrefsRmMachineTrust @Inject constructor(
         prefs.edit().remove(mismatchOf(machineId)).commit()
         refresh()
     }
+
+    override fun trustedMachines(): Set<String> =
+        prefs.all.keys.filter { it.startsWith(PREFIX_ACTIVE) }.map { it.removePrefix(PREFIX_ACTIVE) }.toSet() +
+            setOfNotNull(prefs.getString(KEY_PENDING_MACHINE, null))
 
     @Synchronized
     override fun clear() {

@@ -114,6 +114,21 @@ interface ReturnMachineLink {
      */
     suspend fun forgetStalePairing(): ForgetPairingResult
 
+    /** A machine waiting for the conductor to say it is theirs, or null. */
+    val machineCandidate: StateFlow<RmMachineCandidate?>
+
+    /** The address of the machine this phone uses, or null while none has been paired. */
+    val rememberedMachine: StateFlow<String?>
+
+    fun confirmMachine()
+    fun rejectMachine()
+
+    /** Forgets the machine this phone uses, so the next one found is offered. Stored keys are kept. */
+    fun changeMachine()
+
+    /** True only for the connected, remembered and bonded machine. */
+    fun isTrustedMachine(address: String): Boolean
+
     fun startScanning()
     fun stopScanning()
     fun disconnect()

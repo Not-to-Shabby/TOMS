@@ -80,6 +80,25 @@ class RmKeyEnrolmentTest {
         assertTrue("condition not met in time", condition())
     }
 
+    @Test
+    fun `no key is written to a machine that is not the remembered, bonded one`() {
+        service.next = issued(1)
+        link.trustedMachine = { false }
+        assertEquals(RmProvisionResult.NOT_POSSIBLE, provision())
+        assertTrue(link.provisionedKeys.isEmpty())
+        assertNull(trust.pendingVersion(machine))
+        assertEquals("not even fetched", 0, service.fetches)
+    }
+
+    @Test
+    fun `no key is written if the machine stops being trusted while the key is fetched`() {
+        service.next = issued(1)
+        var asked = 0
+        link.trustedMachine = { asked++ == 0 }
+        assertEquals(RmProvisionResult.NOT_POSSIBLE, provision())
+        assertTrue(link.provisionedKeys.isEmpty())
+    }
+
     // ---- the happy path
 
     @Test

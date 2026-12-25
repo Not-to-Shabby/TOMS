@@ -148,14 +148,11 @@ class EnrolViewModel @Inject constructor(
         }
     }
 
-    /** Server first, so the card and fare download that the new token starts goes to the right place; undone if the token fails. */
+    /** The address and the token are saved together; if that fails neither changes. */
     private fun store(server: ServerAddress, token: String) {
-        val previous = config.serverUrl.value
         try {
-            config.setServerUrl(server.url)
-            config.setDeviceToken(token)
+            config.setServerAndToken(server.url, token)
         } catch (_: Exception) {
-            try { config.setServerUrl(previous) } catch (_: Exception) {}
             _state.update { it.copy(step = EnrolStep.Choose, confirm = null, message = "The phone could not save the enrolment. Nothing was changed.") }
             return
         }
