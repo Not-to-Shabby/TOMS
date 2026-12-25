@@ -14,6 +14,7 @@ import { RateLimiter } from './rateLimit';
 import type { KeyVault } from './keyVault';
 import { registerReturnMachineRoutes } from './returnMachines';
 import { registerPairingRoutes } from './pairing';
+import { registerRoutePlanRoutes } from './routePlan';
 
 export interface AppDeps {
   pool: Pool;
@@ -245,8 +246,10 @@ export function createApp({
           `SELECT e.event_type, e.vehicle_id, e.card_state, e.effective_at,
                   COALESCE(t.passenger_count, e.passenger_count)            AS passenger_count,
                   COALESCE(t.fare_centavos, e.fare_centavos)                AS fare_centavos,
-                  COALESCE(t.declared_destination_stop_id, e.declared_destination_stop_id) AS destination_stop_id
+                  COALESCE(t.declared_destination_stop_id, e.declared_destination_stop_id) AS destination_stop_id,
+                  sd.name                                                   AS destination_stop_name
            FROM events e LEFT JOIN trip_status t ON t.trip_id = e.trip_id
+           LEFT JOIN stop_labels sd ON sd.stop_id = COALESCE(t.declared_destination_stop_id, e.declared_destination_stop_id)
            WHERE e.event_id = ANY($1::uuid[]) AND e.event_type IN ('trip_created', 'card_state_changed')
            ORDER BY e.device_id, e.local_seq DESC
            LIMIT 20`,
@@ -269,6 +272,7 @@ export function createApp({
   registerReturnMachineRoutes(app, { pool, admin, auth, vault: keyVault, fetchLimiter: rmKeyFetchLimiter });
   registerPairingRoutes(app, { pool, admin, jwtSecret, pairLimiter });
   registerFareRoutes(app, { pool, admin });
+  registerRoutePlanRoutes(app, { pool, admin });
   registerDeviceConfigRoutes(app, { pool, auth });
   registerReceiptRoutes(app, { pool, limiter: publicLimiter ?? new RateLimiter(120, 60_000) });
 
@@ -298,23 +302,6 @@ export function createApp({
     res.json({ status: 'success' });
   });
 
-  app.post('/api/routes/:id/fare', admin, async (req, res) => {
-    const routeId = parse(id, req.params.id, res);
-    const body = parse(
-      z.object({ base_fare: z.number().min(0).max(100000), per_km_fare: z.number().min(0).max(100000) }),
-      req.body,
-      res,
-    );
-    if (!routeId || !body) return;
-    const r = await pool.query('UPDATE routes SET base_fare = $1, per_km_fare = $2 WHERE id = $3', [
-      body.base_fare,
-      body.per_km_fare,
-      routeId,
-    ]);
-    if (r.rowCount === 0) return void res.status(404).json({ error: 'Route not found' });
-    res.json({ status: 'success' });
-  });
-
   // --- Paths and stops ----------------------------------------------------------------------
 
   app.get('/api/routes/:id/paths', admin, async (req, res) => {
@@ -329,7 +316,7 @@ export function createApp({
     const stops = (
       await pool.query(
         `SELECT id, path_id, name, lat, lon, radius_m FROM route_stops
-         WHERE path_id = ANY($1::int[]) ORDER BY path_id, stop_order`,
+         WHERE path_id = ANY($1::int[]) AND kind = 'stop' ORDER BY path_id, stop_order`,
         [paths.map((p) => p.id)],
       )
     ).rows;
@@ -358,6 +345,8 @@ export function createApp({
     res.status(201).json({ ...rows[0], stops: [] });
   });
 
+  // Fills a new, empty path (scripts/setup-pilot.mjs). A path that has points is edited through /plan, which keeps
+  // the ids trips refer to; replacing them here would give every stop a new id.
   app.post('/api/routes/:id/paths/:pathId/stops', admin, async (req, res) => {
     const routeId = parse(id, req.params.id, res);
     const pathId = parse(id, req.params.pathId, res);
@@ -367,7 +356,14 @@ export function createApp({
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query('DELETE FROM route_stops WHERE path_id = $1', [pathId]);
+      const path = await client.query('SELECT 1 FROM route_paths WHERE id = $1 AND route_id = $2 FOR UPDATE', [pathId, routeId]);
+      const filled = await client.query('SELECT 1 FROM route_stops WHERE path_id = $1 LIMIT 1', [pathId]);
+      if (!path.rowCount || filled.rowCount) {
+        await client.query('ROLLBACK');
+        return void (path.rowCount
+          ? res.status(409).json({ error: 'This path already has stops. Edit it in the Route Builder.' })
+          : res.status(404).json({ error: 'Path not found' }));
+      }
       for (const [index, s] of stops.entries()) {
         await client.query(
           'INSERT INTO route_stops (route_id, path_id, name, lat, lon, stop_order, radius_m) VALUES ($1,$2,$3,$4,$5,$6,$7)',
@@ -397,41 +393,6 @@ export function createApp({
     const routeId = parse(id, req.params.id, res);
     if (!routeId) return;
     res.json((await pool.query('SELECT * FROM route_schedules WHERE route_id = $1', [routeId])).rows);
-  });
-
-  app.post('/api/routes/:id/schedules', admin, async (req, res) => {
-    const routeId = parse(id, req.params.id, res);
-    const schedules = parse(
-      z.array(
-        z.object({
-          path_id: z.number().int().positive(),
-          active_days: z.string().min(1),
-          start_time: z.string().min(1),
-          end_time: z.string().min(1),
-        }),
-      ),
-      req.body,
-      res,
-    );
-    if (!routeId || !schedules) return;
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('DELETE FROM route_schedules WHERE route_id = $1', [routeId]);
-      for (const s of schedules) {
-        await client.query(
-          'INSERT INTO route_schedules (route_id, path_id, active_days, start_time, end_time) VALUES ($1,$2,$3,$4,$5)',
-          [routeId, s.path_id, s.active_days, s.start_time, s.end_time],
-        );
-      }
-      await client.query('COMMIT');
-      res.json({ status: 'success' });
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
   });
 
   // --- Conductors (login and protection arrive with the auth step) -------------------------

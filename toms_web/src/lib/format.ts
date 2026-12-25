@@ -11,6 +11,23 @@ export function stopRange(boarding?: string | null, declared?: string | null, ac
   return `${boarding ?? '?'} ➔ ${dest}`;
 }
 
+interface TripStops {
+  boarding_stop_id: string | null;
+  declared_destination_stop_id: string | null;
+  actual_destination_stop_id: string | null;
+  boarding_stop_name?: string | null;
+  declared_destination_stop_name?: string | null;
+  actual_destination_stop_name?: string | null;
+}
+
+/** From where to where, by name. An id nobody has a name for (a stop replaced before names were kept) is shown as it is. */
+export const tripStops = (t: TripStops): string =>
+  stopRange(
+    t.boarding_stop_name ?? t.boarding_stop_id,
+    t.declared_destination_stop_name ?? t.declared_destination_stop_id,
+    t.actual_destination_stop_name ?? t.actual_destination_stop_id,
+  );
+
 export function shortId(id: string | null | undefined, length = 8): string {
   return id ? id.slice(0, length) : '-';
 }
@@ -88,6 +105,8 @@ export interface FeedEvent {
   passenger_count: number | null;
   fare_centavos: number | null;
   destination_stop_id: string | null;
+  /** The stop's name, when the server has one for the id. */
+  destination_stop_name?: string | null;
 }
 
 /** One readable line for the Live Feed, in words only (no emoji). Unknown event types still produce a line, so nothing is silently dropped. */
@@ -95,8 +114,9 @@ export function feedMessage(e: FeedEvent): string {
   const bus = e.vehicle_id ?? 'Unassigned phone';
   const people = e.passenger_count && e.passenger_count > 1 ? `${e.passenger_count} passengers` : '1 passenger';
   const fare = e.fare_centavos ? ` ${pesos(e.fare_centavos)}` : '';
+  const destination = e.destination_stop_name ?? e.destination_stop_id;
   if (e.event_type === 'trip_created') {
-    return `${bus}: ${people} boarded${e.destination_stop_id ? ` for ${e.destination_stop_id}` : ''}${fare ? ` (${fare.trim()})` : ''}`;
+    return `${bus}: ${people} boarded${destination ? ` for ${destination}` : ''}${fare ? ` (${fare.trim()})` : ''}`;
   }
   if (e.event_type === 'card_state_changed') {
     switch (e.card_state) {

@@ -20,6 +20,8 @@
 - 2026-12-06 Icons and leftover cyan: Fleet Manager and Card Registry emoji replaced with lucide icons (MapPin, User, Info); Card Registry filters and Route Builder Confirm/toggles fixed (white text or knob on the near-white accent was unreadable); Route Builder path tabs are neutral with a colour swatch, because path colours are data and match the map lines; the cyan tints left in Card Registry, Audit, Analytics, Conductors and the card row menu are now neutral.
 - 2026-12-06 Sign-in screen: a plain form with no card, labels above the fields, 16px inputs, a full-width primary button, the error in words under the fields, and focus back on the password after a refusal. The disabled button is now gray instead of half-faded white.
 
+- 2026-12-25 Route Builder: numbered list beside the map, explicit Add stop, shaping points, undo, unsaved-changes question, shared Modal instead of its own dialog. Path colours stay data. The `Switch` in `components/route` is a real switch button.
+
 ## Open
 
 - `Login.tsx` fails `react-refresh/only-export-components`: `loginErrorMessage` is exported beside the component. This was already the case before the restyle.

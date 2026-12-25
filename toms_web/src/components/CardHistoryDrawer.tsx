@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { loadErrorMessage } from '../lib/loadError';
 import { describeEvent } from '../lib/cardLifecycle';
-import { pesos, stopRange, tripStateText } from '../lib/format';
+import { pesos, tripStops, tripStateText } from '../lib/format';
 import Modal from './Modal';
 
 interface HistoryEvent {
@@ -24,6 +24,9 @@ export interface CardTrip {
   boarding_stop_id: string | null;
   declared_destination_stop_id: string | null;
   actual_destination_stop_id: string | null;
+  boarding_stop_name?: string | null;
+  declared_destination_stop_name?: string | null;
+  actual_destination_stop_name?: string | null;
   passenger_count: number | null;
   fare_centavos: number | null;
   current_state: string;
@@ -127,7 +130,7 @@ export default function CardHistoryDrawer({ card, onClose }: Props) {
           {trips.map((t) => (
             <li key={t.trip_id} data-testid="trip-row" style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
               <div style={{ fontWeight: 600, fontSize: 14 }}>
-                {stopRange(t.boarding_stop_id, t.declared_destination_stop_id, t.actual_destination_stop_id)}
+                {tripStops(t)}
               </div>
               <div style={{ fontSize: 13, marginTop: 2 }}>
                 {tripStateText(t.current_state, t.paid)} · {pesos(t.fare_centavos)}

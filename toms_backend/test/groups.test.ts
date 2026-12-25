@@ -241,8 +241,9 @@ describe('group trips: dashboard', () => {
     expect(log.passengers).toHaveLength(1);
     const csv = (await get('/api/export/audit')).text;
     const rows = csv.trimEnd().split('\r\n');
-    expect(rows[0].split(',').at(-1)).toBe('Passengers');
-    expect(rows[1].split(',').at(-1)).toBe('3');
+    const column = rows[0].split(',').indexOf('Passengers');
+    expect(column).toBe(24);
+    expect(rows[1].split(',')[column]).toBe('3');
   });
 });
 

@@ -692,7 +692,7 @@ describe('a card\u2019s trips', () => {
     expect(res.status).toBe(200);
     expect(res.body.count).toBe(2);
     expect(Object.keys(res.body.trips[0]).sort()).toEqual(
-      ['actual_destination_stop_id', 'boarding_stop_id', 'current_state', 'declared_destination_stop_id', 'effective_at', 'fare_centavos', 'paid', 'passenger_count', 'trip_id', 'vehicle_id'],
+      ['actual_destination_stop_id', 'actual_destination_stop_name', 'boarding_stop_id', 'boarding_stop_name', 'current_state', 'declared_destination_stop_id', 'declared_destination_stop_name', 'effective_at', 'fare_centavos', 'paid', 'passenger_count', 'trip_id', 'vehicle_id'],
     );
     expect(res.body.trips[0].current_state).toBe('ASSIGNED_UNPAID');
     expect(res.body.trips[0].fare_centavos).toBe(1500);

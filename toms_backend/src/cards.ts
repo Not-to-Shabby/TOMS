@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { bearer, type Auth } from './auth';
 import { CARD_STATUSES, NEEDS_REASON, WARNS_OPEN_TRIPS, checkMove, type CardStatus } from './cardLifecycle';
-import { EXPORT_ROW_LIMIT, OPEN_STATES, OPEN_TRIP_WINDOW_HOURS, csvText } from './dashboard';
+import { EXPORT_ROW_LIMIT, OPEN_STATES, OPEN_TRIP_WINDOW_HOURS, STOP_NAMES, csvText, stopNameJoins } from './dashboard';
 
 export const nfcUidSchema = z
   .string()
@@ -664,8 +664,8 @@ export function registerCardRoutes(
     if (exists.rowCount === 0) return void res.status(404).json({ error: 'Card not found' });
     const { rows } = await pool.query(
       `SELECT trip_id, vehicle_id, boarding_stop_id, declared_destination_stop_id, actual_destination_stop_id,
-              passenger_count, fare_centavos, current_state, paid, effective_at
-       FROM trip_status WHERE card_uuid = $1::uuid
+              passenger_count, fare_centavos, current_state, paid, effective_at, ${STOP_NAMES}
+       FROM trip_status t ${stopNameJoins('t')} WHERE card_uuid = $1::uuid
        ORDER BY effective_at DESC LIMIT $2`,
       [uuid.data, q.data.limit],
     );

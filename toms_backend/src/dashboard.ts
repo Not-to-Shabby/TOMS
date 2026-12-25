@@ -13,6 +13,17 @@ export const RETURNED_STATES = "('RETURNED', 'RETURNED_UNPAID', 'AVAILABLE')";
  *  who scans only as they get off still gets theirs. A newer boarding always wins before this does. */
 export const RETURN_GRACE_MINUTES = 30;
 
+/**
+ * Joins the names of a trip's stops as sb (boarding), sd (declared destination) and sa (actual destination). A name is
+ * null for an id nobody has a name for: stops replaced before migration 019, and the phone's old test stops.
+ */
+export const stopNameJoins = (t: string) =>
+  ['sb', 'sd', 'sa']
+    .map((a, i) => `LEFT JOIN stop_labels ${a} ON ${a}.stop_id = ${t}.${['boarding', 'declared_destination', 'actual_destination'][i]}_stop_id`)
+    .join(' ');
+export const STOP_NAMES =
+  'sb.name AS boarding_stop_name, sd.name AS declared_destination_stop_name, sa.name AS actual_destination_stop_name';
+
 export async function assertTimezone(pool: Pool, tz: string): Promise<string> {
   const { rowCount } = await pool.query('SELECT 1 FROM pg_timezone_names WHERE name = $1', [tz]);
   if (!rowCount) throw new Error(`REPORT_TIMEZONE "${tz}" is not a known time zone (for example Asia/Manila)`);
@@ -152,8 +163,8 @@ export function registerDashboardRoutes(
               boarding_stop_id, declared_destination_stop_id, actual_destination_stop_id,
               discount_category_id, computed_fare_centavos, fare_centavos, discount_centavos,
               fare_version, override_reason, gps_lat, gps_lon, gps_accuracy_m, gps_fix_at,
-              passenger_count, passengers
-       FROM audit_events ${where.sql}
+              passenger_count, passengers, ${STOP_NAMES}
+       FROM audit_events a ${stopNameJoins('a')} ${where.sql}
        ORDER BY effective_at DESC, id DESC
        LIMIT $${where.params.length + 1} OFFSET $${where.params.length + 2}`,
       [...where.params, limit, (page - 1) * limit],
@@ -227,8 +238,8 @@ export function registerDashboardRoutes(
               delivery_channel, card_uuid, nfc_uid, card_state, trip_id,
               boarding_stop_id, declared_destination_stop_id, actual_destination_stop_id,
               discount_category_id, computed_fare_centavos, fare_centavos, discount_centavos,
-              fare_version, override_reason, gps_lat, gps_lon, gps_accuracy_m, passenger_count
-       FROM audit_events ORDER BY effective_at DESC, id DESC LIMIT $1`,
+              fare_version, override_reason, gps_lat, gps_lon, gps_accuracy_m, passenger_count, ${STOP_NAMES}
+       FROM audit_events a ${stopNameJoins('a')} ORDER BY effective_at DESC, id DESC LIMIT $1`,
       [EXPORT_ROW_LIMIT + 1],
     );
     const truncated = rows.length > EXPORT_ROW_LIMIT;
@@ -239,6 +250,8 @@ export function registerDashboardRoutes(
       'Channel', 'Card UUID', 'NFC UID', 'Card state', 'Trip ID', 'Boarding stop', 'Declared destination',
       'Actual destination', 'Discount category', 'Computed fare (PHP)', 'Fare (PHP)', 'Discount (PHP)',
       'Fare version', 'Override reason', 'GPS lat', 'GPS lon', 'GPS accuracy (m)', 'Passengers',
+      // Added at the end, so a sheet that reads the columns above by position keeps working.
+      'Boarding stop name', 'Declared destination name', 'Actual destination name',
     ].join(',');
     const lines = data.map((r) =>
       [
@@ -250,6 +263,7 @@ export function registerDashboardRoutes(
         pesos(r.computed_fare_centavos), pesos(r.fare_centavos), pesos(r.discount_centavos),
         csvNumber(r.fare_version), csvText(r.override_reason),
         csvNumber(r.gps_lat), csvNumber(r.gps_lon), csvNumber(r.gps_accuracy_m), csvNumber(r.passenger_count),
+        csvText(r.boarding_stop_name), csvText(r.declared_destination_stop_name), csvText(r.actual_destination_stop_name),
       ].join(','),
     );
 
