@@ -38,6 +38,9 @@ object EventTypes {
     const val SHIFT_STARTED = "shift_started"
     const val SHIFT_ENDED = "shift_ended"
     const val FARE_WRITTEN_OFF = "fare_written_off"
+
+    /** A fare paid after the card came back unpaid. The server counts it as collected. */
+    const val FARE_RECOVERED = "fare_recovered"
     const val CONDUCTOR_RELEASED_UNPAID = "conductor_released_unpaid"
     const val DEVICE_STATUS = "device_status"
 
@@ -84,7 +87,10 @@ data class CardStateChangedPayload(
 @Serializable
 data class ShiftStartedPayload(val shiftId: String, val conductor: String, val vehicleId: String, val routeId: String)
 
-/** Shared by the two events written when an unpaid fare is written off, so both carry the same audit fields. */
+/**
+ * Shared by the events that settle an unpaid fare (the write-off and its release, and a late payment), so all carry the same
+ * audit fields. [shiftId] is the shift in which that happened.
+ */
 @Serializable
 data class WriteOffPayload(
     val shiftId: String,
@@ -317,6 +323,47 @@ class TripRepository(
         return wrote
     }
 
+    /**
+     * The passenger pays after the card came back unpaid: fare_recovered, then the card becoming available, in one
+     * transaction, both tagged with the shift open now (the one that holds the money). Refused, writing nothing, unless a
+     * shift is open and the card still holds this trip as RETURNED_UNPAID with no payment or write-off recorded for it. So a
+     * second call, also one after a restart, records nothing, and a written-off trip stays written off (release is final).
+     */
+    suspend fun recordPaidAfterReturn(tripId: String, actingConductor: String): Boolean {
+        val wrote = db.withTransaction {
+            val shift = db.shifts().open() ?: return@withTransaction false
+            val trip = db.trips().byId(tripId) ?: return@withTransaction false
+            val card = db.cards().byTrip(tripId) ?: return@withTransaction false
+            if (CardState.valueOf(card.state) != CardState.RETURNED_UNPAID) return@withTransaction false
+            val settled = db.events().tripFacts().any { event ->
+                event.tripId == tripId && event.toFacts().any { it.fact == TripFact.PAID || it.fact == TripFact.WRITTEN_OFF }
+            }
+            if (settled) return@withTransaction false
+
+            val now = clock()
+            val payload = json.encodeToString(
+                WriteOffPayload(
+                    shiftId = shift.id, tripId = tripId, cardUuid = trip.cardUuid, nfcUid = trip.nfcUid,
+                    amountCentavos = trip.fareCentavos, reason = "paid after return",
+                    shiftConductor = shift.conductor, actingConductor = actingConductor.trim(),
+                ),
+            )
+            appendEvent(EventTypes.FARE_RECOVERED, payload, now, shiftId = shift.id, tripId = tripId)
+            db.cards().upsert(CardEntity(trip.nfcUid, trip.cardUuid, CardState.AVAILABLE.name, tripId, now))
+            appendEvent(
+                EventTypes.CARD_STATE_CHANGED,
+                json.encodeToString(CardStateChangedPayload(trip.nfcUid, trip.cardUuid, tripId, CardState.AVAILABLE.name, shift.id)),
+                now,
+                shiftId = shift.id,
+                tripId = tripId,
+                cardState = CardState.AVAILABLE.name,
+            )
+            true
+        }
+        if (wrote) uploadKick.kick()
+        return wrote
+    }
+
     suspend fun loadCardStates(): Map<String, CardState> =
         db.cards().all().associate { it.nfcUid to CardState.valueOf(it.state) }
 
@@ -474,6 +521,7 @@ private fun EventEntity.toFacts(): List<TripEventRecord> {
     val id = tripId ?: return emptyList()
     return when (type) {
         EventTypes.FARE_WRITTEN_OFF -> listOf(TripEventRecord(id, shiftId, TripFact.WRITTEN_OFF))
+        EventTypes.FARE_RECOVERED -> listOf(TripEventRecord(id, shiftId, TripFact.PAID))
         EventTypes.CARD_STATE_CHANGED -> {
             val state = cardState?.let { runCatching { CardState.valueOf(it) }.getOrNull() } ?: return emptyList()
             TripEventRecord.fromState(id, shiftId, state)

@@ -75,6 +75,7 @@ fun BoardScreen(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
     onUseNearest: () -> Unit,
     onCalcPreview: () -> Unit,
@@ -148,7 +149,7 @@ fun BoardScreen(
     }
     val passengers = @Composable { mirrored: Boolean -> PassengerButtons(state, nameOf, { type -> pressed { onAdd(type) } }, mirrored) }
     val clear = @Composable { modifier: Modifier -> QuietButton("Clear", { pressed(onClear) }, modifier) }
-    val result = @Composable { modifier: Modifier -> ResultArea(state, nameOf, onPaid, onCalc, onReturn, onClearAlarm, onLost, modifier) }
+    val result = @Composable { modifier: Modifier -> ResultArea(state, nameOf, onPaid, onCalc, onReturn, onClearAlarm, onPaidNow, onLost, modifier) }
 
     when (variant) {
         // Thumb zone: what is only read goes up, what is pressed goes down. The result takes the space in between, as it does in A.
@@ -384,6 +385,7 @@ private fun ResultArea(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
     modifier: Modifier,
 ) {
@@ -417,8 +419,8 @@ private fun ResultArea(
             )
         }
 
-        is BoardResult.Started -> TripCard(r.trip, r.state, "Started", nameOf, modifier, onPaid, onCalc, onReturn, onClearAlarm, onLost)
-        is BoardResult.Existing -> TripCard(r.trip, r.state, "Already on a trip", nameOf, modifier, onPaid, onCalc, onReturn, onClearAlarm, onLost)
+        is BoardResult.Started -> TripCard(r.trip, r.state, "Started", nameOf, modifier, onPaid, onCalc, onReturn, onClearAlarm, onPaidNow, onLost)
+        is BoardResult.Existing -> TripCard(r.trip, r.state, "Already on a trip", nameOf, modifier, onPaid, onCalc, onReturn, onClearAlarm, onPaidNow, onLost)
     }
 }
 
@@ -433,6 +435,7 @@ private fun TripCard(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
 ) {
     val (words, status) = stateWords(state)
@@ -443,6 +446,8 @@ private fun TripCard(
         Status.Neutral -> TomsColors.Surface
     }
     var confirmLost by remember { mutableStateOf(false) }
+    var confirmPaidNow by remember(trip.id) { mutableStateOf(false) }
+    if (confirmPaidNow) ConfirmPaidNowDialog(trip, onConfirm = { confirmPaidNow = false; onPaidNow(trip) }, onDismiss = { confirmPaidNow = false })
     if (confirmLost) ConfirmMarkLostDialog(onConfirm = { confirmLost = false; onLost(trip) }, onDismiss = { confirmLost = false })
     Column(modifier.fillMaxWidth().background(bg, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -460,11 +465,26 @@ private fun TripCard(
                 // Not offered on a paid card: the money is already collected, the only step left is the
                 // physical return, and losing a paid card is an office matter, not a shift action.
                 CardState.ASSIGNED_PAID -> BigButton("Return card", { onReturn(trip) }, Modifier.weight(1f))
-                CardState.RETURNED_UNPAID -> BigButton("Clear alarm", { onClearAlarm(trip) }, Modifier.weight(1f))
+                CardState.RETURNED_UNPAID -> {
+                    BigButton("Paid now", { confirmPaidNow = true }, Modifier.weight(1f))
+                    QuietButton("Clear alarm", { onClearAlarm(trip) }, Modifier.weight(1f))
+                }
                 else -> Unit
             }
         }
     }
+}
+
+/** Asks before a fare is recorded as paid on a card that came back unpaid, showing the amount. */
+@Composable
+fun ConfirmPaidNowDialog(trip: Trip, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { ph.toms.conductor.reader.ReaderKeyGuard(); Text("Record ${formatPesos(trip.fareCentavos)} as paid?") },
+        text = { Text("Only if the passenger has handed over the money. The card then becomes available again.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Record paid") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Asks before a card is marked lost. A lost card is not a write-off: the trip stays open, and the

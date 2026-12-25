@@ -108,6 +108,9 @@ fun ShiftEndedDialog(summary: ShiftSummary, config: TomsConfig, continues: Boole
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Collected", style = MaterialTheme.typography.bodyLarge, color = TomsColors.InkSoft)
                 Text(peso(summary.collectedCashCentavos), style = MaterialTheme.typography.displaySmall)
+                if (summary.collectedFromCarriedInCentavos > 0) {
+                    Text("Of this, from the earlier shift ${peso(summary.collectedFromCarriedInCentavos)}", style = MaterialTheme.typography.bodyMedium)
+                }
                 if (summary.writtenOffCentavos > 0) {
                     Text("Written off ${peso(summary.writtenOffCentavos)}", style = MaterialTheme.typography.titleMedium, color = TomsColors.Bad)
                 }

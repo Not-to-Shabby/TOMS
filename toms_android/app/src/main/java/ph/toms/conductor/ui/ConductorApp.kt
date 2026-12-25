@@ -250,6 +250,7 @@ fun ConductorApp(
                     onCalc = vm::openCalcFor,
                     onReturn = { vm.returnCard(it.id) },
                     onClearAlarm = { vm.clearAlarm(it.id) },
+                    onPaidNow = { vm.paidAfterReturn(it.id) },
                     onLost = { vm.markLost(it.id) },
                     onUseNearest = vm::useNearestAsBoarding,
                     onCalcPreview = vm::openCalcForBoard,
@@ -264,6 +265,7 @@ fun ConductorApp(
                     onCalc = vm::openCalcFor,
                     onReturn = { vm.returnCard(it.id) },
                     onClearAlarm = { vm.clearAlarm(it.id) },
+                    onPaidNow = { vm.paidAfterReturn(it.id) },
                     onLost = { vm.markLost(it.id) },
                     variant = state.layout,
                 )

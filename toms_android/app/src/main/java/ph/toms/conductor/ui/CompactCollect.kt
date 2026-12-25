@@ -60,12 +60,15 @@ internal fun CompactCollectRow(
     onCalc: (Trip) -> Unit,
     onReturn: (Trip) -> Unit,
     onClearAlarm: (Trip) -> Unit,
+    onPaidNow: (Trip) -> Unit,
     onLost: (Trip) -> Unit,
 ) {
     val (words, status) = stateWords(open.state)
     var confirmLost by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     if (confirmLost) ConfirmMarkLostDialog(onConfirm = { confirmLost = false; more = false; onLost(open.trip) }, onDismiss = { confirmLost = false })
+    var confirmPaidNow by remember { mutableStateOf(false) }
+    if (confirmPaidNow) ConfirmPaidNowDialog(open.trip, onConfirm = { confirmPaidNow = false; onPaidNow(open.trip) }, onDismiss = { confirmPaidNow = false })
     val right = handedness == Handedness.Right
     Column(
         Modifier.fillMaxWidth()
@@ -97,7 +100,11 @@ internal fun CompactCollectRow(
                         if (right) { moreButton(); calc(); paid() } else { paid(); calc(); moreButton() }
                     }
                     CardState.ASSIGNED_PAID -> SmallAction("Card returned", 144.dp, filled = true) { onReturn(open.trip) }
-                    CardState.RETURNED_UNPAID -> SmallAction("Clear alarm", 144.dp, filled = true) { onClearAlarm(open.trip) }
+                    CardState.RETURNED_UNPAID -> {
+                        val clearAlarm = @Composable { SmallAction("Clear alarm", 120.dp, filled = false) { onClearAlarm(open.trip) } }
+                        val paidNow = @Composable { SmallAction("Paid now", 96.dp, filled = true) { confirmPaidNow = true } }
+                        if (right) { clearAlarm(); paidNow() } else { paidNow(); clearAlarm() }
+                    }
                     else -> Unit
                 }
             }

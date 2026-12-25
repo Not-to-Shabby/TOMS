@@ -64,6 +64,7 @@ class LayoutActionsTest {
             onCalc = { calls += "calc:${it.id}" },
             onReturn = { calls += "return:${it.id}" },
             onClearAlarm = { calls += "alarm:${it.id}" },
+            onPaidNow = { calls += "paidnow:${it.id}" },
             onLost = { calls += "lost:${it.id}" },
             onUseNearest = { calls += "nearest" },
             onCalcPreview = { calls += "preview" },
@@ -81,6 +82,7 @@ class LayoutActionsTest {
             onCalc = { calls += "calc:${it.id}" },
             onReturn = { calls += "return:${it.id}" },
             onClearAlarm = { calls += "alarm:${it.id}" },
+            onPaidNow = { calls += "paidnow:${it.id}" },
             onLost = { calls += "lost:${it.id}" },
             variant = variant,
         )
@@ -303,5 +305,33 @@ class LayoutActionsTest {
         compose.onNodeWithText("Going to").assertExists()
         click("Stop 2")
         assertEquals(listOf("stop:to:s2"), taken())
+    }
+
+    @Test fun `a returned-unpaid card offers Paid now and Clear alarm in every layout, and Paid now asks first`() {
+        val back = SampleData.trips[0].copy(state = CardState.RETURNED_UNPAID)
+        for (v in LayoutVariant.entries) {
+            val screens = listOf(
+                "trip card" to { board(v, SampleData.state(v).copy(result = BoardResult.Existing(back.trip, back.state))) },
+                "Collect" to { collect(v, SampleData.state(v).copy(openTrips = listOf(back))) },
+            )
+            for ((name, open) in screens) {
+                val where = "${v.name} $name"
+                open()
+                click("Paid now")
+                compose.onNodeWithText("Record \u20b115 as paid?").assertExists()
+                compose.onNodeWithText("Cancel").performClick()
+                compose.waitForIdle()
+                assertEquals("$where: cancel records nothing", emptyList<String>(), taken())
+                compose.onNodeWithText("Record \u20b115 as paid?").assertDoesNotExist()
+
+                click("Paid now")
+                compose.onNodeWithText("Record paid").performClick()
+                compose.waitForIdle()
+                assertEquals(where, listOf("paidnow:t1"), taken())
+
+                click("Clear alarm")
+                assertEquals(where, listOf("alarm:t1"), taken())
+            }
+        }
     }
 }
